@@ -267,9 +267,17 @@ Behavior:
 - accepts gateway MQTT/TLS connection;
 - responds to CONNECT/SUBSCRIBE/PUBLISH/PING;
 - sends cloud-like `eventResponse` messages for startup events;
+- decrypts startup `/encreport` and replies to `reportRandomCode` with the same
+  `msgId`;
 - waits for startup `keyListBle` with `eventparams.c`;
-- optionally sends captured `queryPartsAttr` and waits for `code=200`;
-- sends `setLockBle`.
+- sends generated `queryPartsAttr` and waits for `code=200`;
+- sends generated `setLockBle` with fresh `msgId`, `timestamp`, and
+  `offlinePwd`.
+
+Confirmed successful local replay on 2026-04-19: with the DNAT rule active and
+the real cloud disconnected, the fake broker generated a fresh `offlinePwd`,
+received `setLockBle code=200`, observed `opeBle eventSource=8 eventCode=2`,
+and the lock opened.
 
 Recommended replay command:
 
@@ -281,25 +289,24 @@ python3 src/replay_unlock_experiment.py \
   --cert certs/mqtt.crt \
   --key certs/mqtt.key \
   --port 48890 \
-  --mitm-log logs/tls-mqtt-relay-verbose-20260419-144104.log \
-  --capture-index -1 \
   --respond-random-code \
   --respond-events \
   --wait-startup-complete \
-  --wait-query-reply \
-  --fresh-outer 2>&1 | tee "$LOG"
+  --wait-query-reply 2>&1 | tee "$LOG"
 ```
 
-`--mitm-log` is currently used as a source of a known-good command template,
-including `offlinePwd`. When `private/cloud-wifilist-sensitive.json` is present,
-`--fresh-outer` decrypts `setLockBle.encrypt`, updates both outer and inner
-`msgId`/`timestamp`, and re-encrypts the command with AES-128-ECB. The replay
-log masks the actual `offlinePwd` value.
+When `private/cloud-wifilist-sensitive.json` is present, the replay script
+builds `queryPartsAttr` and `setLockBle` locally, derives
+`params.offlinePwd` from the current startup
+`reportRandomCode.eventparams.randomCode`, and encrypts `setLockBle` with
+AES-128-ECB. The replay log masks the actual `offlinePwd` value.
 
 Successful replay should log:
 
 ```text
 gateway CONNECT ...
+encreport decrypted func=reportRandomCode ...
+replay -> gateway reportRandomCode msgId=...
 observed startup keyListBle c
 replay -> gateway setLockBle encrypted ...
 setLockBle reply code=200 params={'dooropt': 1}
@@ -319,16 +326,22 @@ What we know:
 - MQTT `/encreport` can be decrypted with the same gateway key. The observed
   startup report is `func=reportRandomCode` and carries
   `eventparams.randomCode`.
+- In real cloud sessions, the cloud acknowledges `reportRandomCode` using the
+  same `msgId` as the encrypted event and an empty `eventparams` object.
+- The same observed `randomCode` appeared in multiple sessions with different
+  `offlinePwd` values, and one `offlinePwd` was accepted twice in one session.
+  `offlinePwd` is derived from `gatewaySN + randomCode + floor(timestamp / 20)`,
+  uppercased, SHA-256 hashed, first four digest bytes interpreted little-endian,
+  modulo `1000000`, zero-padded to six digits.
+- Delaying a real `setLockBle` by 5s and 10s still succeeded, while 30s/60s
+  delay captures did not show a successful gateway reply. The command or
+  `offlinePwd` likely has a short TTL on the order of tens of seconds.
 - Some gateway data is plaintext JSON.
 
 What we still want to learn:
 
-- What `reportRandomCode.eventparams.randomCode` is used for after the cloud
-  acknowledges it.
-- How `offlinePwd` is generated and whether it is reusable, time-based, or
-  derived from another secret.
-- Whether local replay succeeds with a refreshed encrypted command after startup
-  sync.
+- Whether close/lock uses the same `setLockBle` shape with a different
+  `dooropt`.
 - How the phone-to-cloud `encryptData` envelope is generated.
 
 Useful next experiment: start `replay_unlock_experiment.py`, reconnect the
