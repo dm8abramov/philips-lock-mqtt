@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Keep sample captured log by default, ignore future ad-hoc captures.
+logs/*
+!logs/remote-unlock-full.log
+
