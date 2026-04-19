@@ -5,6 +5,18 @@ Local MQTT/TLS probe and relay for a Philips Home Access gateway.
 Research goal: learn how to control the lock directly on the local network,
 without depending on the vendor cloud path.
 
+## Commands
+
+- `make compile` checks all Python scripts for syntax errors.
+- `make certs` creates `certs/mqtt.crt` and `certs/mqtt.key`.
+- `make relay` runs the cloud relay with timestamped logging.
+- `make relay-interesting` runs a less noisy relay for command hunting.
+- `make relay-verbose` runs the relay with full payload dumps.
+- `make fake` runs the fake broker without connecting to the real cloud.
+- `make replay` runs the local unlock replay experiment.
+- `make decrypt-encreport LOG=logs/file.log` decrypts captured `/encreport`.
+- `make decrypt-setlock LOG=logs/file.log` decrypts captured `setLockBle`.
+
 ## Known Device
 
 - Lock model: Philips EasyKey DDL610-5HBS
@@ -72,51 +84,19 @@ system configuration save
 Use this mode when the mobile app must keep working through the real cloud:
 
 ```sh
-cd /Users/daabramov/projects/philips-lock-mqtt
-mkdir -p logs
-LOG="logs/tls-mqtt-relay-$(date +%Y%m%d-%H%M%S).log"
-python3 src/tls_mqtt_probe.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --relay-upstream-host 54.189.218.176 \
-  --relay-upstream-port 48890 \
-  --relay-server-name mqtt-sea.idlespacetech.com \
-  --insecure-upstream-tls 2>&1 | tee "$LOG"
+make relay
 ```
 
 Less noisy mode for command hunting:
 
 ```sh
-cd /Users/daabramov/projects/philips-lock-mqtt
-mkdir -p logs
-LOG="logs/tls-mqtt-relay-interesting-$(date +%Y%m%d-%H%M%S).log"
-python3 src/tls_mqtt_probe.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --relay-upstream-host 54.189.218.176 \
-  --relay-upstream-port 48890 \
-  --relay-server-name mqtt-sea.idlespacetech.com \
-  --insecure-upstream-tls \
-  --interesting-only 2>&1 | tee "$LOG"
+make relay-interesting
 ```
 
 Full payload dump:
 
 ```sh
-cd /Users/daabramov/projects/philips-lock-mqtt
-mkdir -p logs
-LOG="logs/tls-mqtt-relay-verbose-$(date +%Y%m%d-%H%M%S).log"
-python3 src/tls_mqtt_probe.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --relay-upstream-host 54.189.218.176 \
-  --relay-upstream-port 48890 \
-  --relay-server-name mqtt-sea.idlespacetech.com \
-  --insecure-upstream-tls \
-  --verbose-payloads 2>&1 | tee "$LOG"
+make relay-verbose
 ```
 
 `--insecure-upstream-tls` is required because the real server certificate chains
@@ -129,13 +109,7 @@ validation or certificate pinning was observed for this MQTT connection.
 This accepts the gateway locally but does not connect to the real cloud:
 
 ```sh
-cd /Users/daabramov/projects/philips-lock-mqtt
-mkdir -p logs
-LOG="logs/tls-mqtt-fake-$(date +%Y%m%d-%H%M%S).log"
-python3 src/tls_mqtt_probe.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 2>&1 | tee "$LOG"
+make fake
 ```
 
 ## Captured Topics
@@ -176,7 +150,7 @@ Use the local helper to decrypt captured `/encreport` payloads. It masks the
 raw `randomCode` value by default:
 
 ```sh
-python3 src/decrypt_encreport.py logs/tls-mqtt-relay-verbose-20260419-144104.log
+make decrypt-encreport LOG=logs/tls-mqtt-relay-verbose-20260419-144104.log
 ```
 
 Use `--show-sensitive` only for local investigation when the raw random code is
@@ -242,7 +216,7 @@ Use the local helper to decrypt captured commands. Its output contains sensitive
 `offlinePwd` values, so keep it out of Git:
 
 ```sh
-python3 src/decrypt_setlock_ble.py logs/tls-mqtt-relay-verbose-20260419-144104.log
+make decrypt-setlock LOG=logs/tls-mqtt-relay-verbose-20260419-144104.log
 ```
 
 The phone-to-cloud HTTP request is a separate encrypted layer:
@@ -282,17 +256,7 @@ and the lock opened.
 Recommended replay command:
 
 ```sh
-cd /Users/daabramov/projects/philips-lock-mqtt
-mkdir -p logs
-LOG="logs/replay-unlock-fresh-inner-$(date +%Y%m%d-%H%M%S).log"
-python3 src/replay_unlock_experiment.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --respond-random-code \
-  --respond-events \
-  --wait-startup-complete \
-  --wait-query-reply 2>&1 | tee "$LOG"
+make replay
 ```
 
 When `private/cloud-wifilist-sensitive.json` is present, the replay script
