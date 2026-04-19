@@ -230,6 +230,23 @@ Captured HTTP `encryptData` values decode to `384` bytes and do not share
 16-byte blocks with MQTT `setLockBle.encrypt`. The backend appears to decrypt
 the app request and generate the MQTT command for the gateway.
 
+## Observed Lock and Gateway Events
+
+From `logs/tls-mqtt-relay-20260419-162059.log`:
+
+| Action | MQTT events |
+| --- | --- |
+| Open lock page in app | `cloud -> gateway /call func=queryPartsAttr`; `gateway -> cloud /reply func=queryPartsAttr`; `gateway -> cloud /event func=bleAction openStatus=1 power=24 ...` |
+| Open from app | `cloud -> gateway /call func=setLockBle`; `gateway -> cloud /reply func=setLockBle`; `gateway -> cloud /event func=opeBle eventType=1 eventSource=8 eventCode=2 userID=1`; `gateway -> cloud /event func=bleAction openStatus=2` |
+| Auto close/lock after open | `gateway -> cloud /event func=opeBle eventType=1 eventSource=255 eventCode=1 userID=255`; `gateway -> cloud /event func=bleAction openStatus=1` |
+| Open with fingerprint | `gateway -> cloud /event func=opeBle eventType=1 eventSource=4 eventCode=2 userID=1`; `gateway -> cloud /event func=bleAction openStatus=2` |
+| Invalid fingerprints / blocked state | `gateway -> cloud /event func=opeBle eventType=1 eventSource=255 eventCode=32 userID=255` |
+| Doorbell/alarm | `gateway -> cloud /event func=alarmBle alarmCode=1 clusterID=257`; `gateway -> cloud /event func=opeBle eventType=3 eventSource=255 eventCode=1 userID=255` |
+| Gateway power button | `gateway -> cloud /event func=opeRecord eventType=5 eventSource=255 eventCode=2 userID=255`; `gateway -> cloud /event func=gwInf powerStatus=0` |
+
+`opeRecordBle.eventparams` is base64 over compact 9-byte records:
+`eventType eventSource eventCode userID appID timestamp_be32`.
+
 ## Replay Experiment
 
 Experimental fake broker for testing local unlock without the real cloud. Use it
@@ -300,6 +317,14 @@ What we know:
 - Delaying a real `setLockBle` by 5s and 10s still succeeded, while 30s/60s
   delay captures did not show a successful gateway reply. The command or
   `offlinePwd` likely has a short TTL on the order of tens of seconds.
+- `queryPartsAttr` is emitted when the app opens the lock detail page and causes
+  the gateway to publish plaintext `bleAction` status fields such as
+  `openStatus`, `power`, `autoLockTime`, and bell/disturb settings.
+- `opeBle` and `opeRecordBle` operation events identify open/close/alarm/error
+  events using `eventType`, `eventSource`, and `eventCode`. `opeRecordBle`
+  stores compact base64 records with 9-byte entries.
+- Gateway button/power state is visible through `opeRecord` and `gwInf`, with
+  `powerStatus=0` after the gateway power button was pressed.
 - Some gateway data is plaintext JSON.
 
 What we still want to learn:
