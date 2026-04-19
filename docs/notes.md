@@ -243,6 +243,105 @@ The gateway response exposed the decrypted/semantic command parameter:
 So `dooropt: 1` corresponds to the successful remote unlock/open command in this
 run. The `encrypt` field is base64 and decoded to 240 bytes.
 
+Fresh successful remote unlock captured at `2026-04-19 11:23`:
+
+```json
+{
+  "func": "setLockBle",
+  "userId": "6839a614949c5e2129e1f118",
+  "msgId": "597740154",
+  "wfId": "2T5C244110330",
+  "versionType": "",
+  "tenant": null,
+  "timestamp": "1776586992",
+  "encrypt": "D2w4uVJ4wdbuM3lk8TgI345qwo/O1JGUL0TMsNGx4WI4m0hSBhl/6ILWB2jhrGBNFCCjcpkl3jr3beBs6xqAhNt5/rbZQ9F2YGJaCY6gt5bJY7z/TM7dYJ8hJvlaXomaJxpdXxs3ewQfOi2EEbWi6JuPxqNCn1Ru21t4CHObZPHbzgCi2Qleh7T5y+Sz1d5aeEz428ilJ+kx13HT54Q0XwvkM0ufvtB7oqwVSrDhCB4/+4SRw863tHroR6TRbDDyqkdGrF5Eoqw5b7ZvvU6YgKEwAbNgGMet1WKIjAXUaqKPuvrAhlEk+SdmdB4Z4wqC",
+  "clientId": "app:6839a614949c5e2129e1f118"
+}
+```
+
+The gateway replied:
+
+```json
+{"msgId":597740154,"userId":"6839a614949c5e2129e1f118","func":"setLockBle","code":200,"esn":"61A2243910501","params":{"dooropt":1},"msgtype":"response","wfId":"2T5C244110330","timestamp":"1776586992"}
+```
+
+Block comparison between the older successful `setLockBle.encrypt` and this
+fresh one:
+
+- Both base64 strings decode to exactly `240` bytes, i.e. `15` 16-byte blocks.
+- Block `0` is identical in both commands:
+  `0f6c38b95278c1d6ee337964f13808df`.
+- Blocks `1..14` all differ.
+
+This does not look like whole-message random-IV CBC, because the first 16-byte
+block would normally vary. Current stronger hypothesis: the command is a
+deterministically encrypted block protocol, likely AES-family, with a stable
+first plaintext/header block and per-command freshness in later blocks.
+
+Fresh `/encreport` after the `11:22` reconnect:
+
+```text
+334aead9ba2da3b41f0937076d1fd5659ee7b9b59ac6b86928bd3612eada1ace933afdae1869da67b7df66e930e5251787d2577bcd0cbe0c4b73c475e5939980283cf4fe2f5b86fa5fd812aa8494b01f2d59509a6ade56c6640067ac515e4799ee4ef33dae94049b2e0c734cae472ca9b99ec02b8aeb5686d4ab97f508fa81512cc8680acd9f3def8a25ba668198afacb690355ea2afa1a8dd6171096abef4cdc4e53838ea090b2b30e71a27d7817a8464ad5c3f5f64d60b8eeb19b857fc23a5fec0e6eb4668405f9af45ad0796ca5b747fd9f7274fff7019cf6140815e26980
+```
+
+Compared to older `/encreport` samples, blocks `0..2` stayed identical:
+
+```text
+334aead9ba2da3b41f0937076d1fd565
+9ee7b9b59ac6b86928bd3612eada1ace
+933afdae1869da67b7df66e930e52517
+```
+
+The rest changed. This again suggests independently encrypted fixed-size
+fields, not a single random-IV stream over the whole report.
+
+Additional live run at `2026-04-19 11:29` captured four more successful
+`setLockBle` commands, all returning `params: {"dooropt": 1}`:
+
+```text
+msgId=1229491544 timestamp=1776587345 group=A
+msgId=1548913682 timestamp=1776587373 group=A
+msgId=918290778  timestamp=1776587393 group=B
+msgId=369745899  timestamp=1776587404 group=B
+```
+
+Across six known `setLockBle.encrypt` samples:
+
+```text
+block 00 unique=1/6
+block 01 unique=6/6
+block 02 unique=6/6
+block 03 unique=2/6
+block 04 unique=2/6
+block 05 unique=2/6
+block 06 unique=2/6
+block 07 unique=6/6
+block 08 unique=2/6
+block 09 unique=2/6
+block 10 unique=2/6
+block 11 unique=2/6
+block 12 unique=2/6
+block 13 unique=2/6
+block 14 unique=6/6
+```
+
+This is much stronger evidence against CBC/CTR/GCM over the whole message:
+blocks after changed earlier blocks still repeat exactly across commands.
+The command body appears block-addressable. Current model:
+
+- block `00`: stable protocol/header block;
+- blocks `01`, `02`, `07`, `14`: per-command changing material, likely
+  timestamp/counter/nonce/check/signature;
+- blocks `03..06` and `08..13`: stable encrypted command body blocks, observed
+  as two reusable groups (`A` and `B`) even though the semantic reply is
+  `dooropt: 1` in both groups.
+
+Helper script for this analysis:
+
+```sh
+python3 src/analyze_setlock_blocks.py docs/notes.md logs/live-relay-current.log
+```
+
 Observed timing in `log.txt`:
 
 - `02:46:00` cloud sent `queryPartsAttr`.
@@ -256,6 +355,22 @@ Observed timing in `log.txt`:
 
 This confirms the user's report: remote unlock succeeded and then the lock
 auto-closed/auto-locked shortly after.
+
+Replay experiment status:
+
+- Fake broker without startup cloud responses produced `queryPartsAttr code=201`.
+- Adding `reportRandomCode` and event responses was still too early if replay
+  was sent before startup sync completed.
+- Waiting for startup `keyListBle` with `eventparams.c` made
+  `queryPartsAttr code=200`.
+- With `--fresh-outer`, replay then sent old `setLockBle.encrypt` but changed
+  outer `msgId`/`timestamp`; gateway did not emit `setLockBle` reply or
+  `opeBle eventCode=2`.
+
+Next replay check: run the same startup-complete flow without `--fresh-outer`,
+so the exact captured outer `msgId`/`timestamp` and captured `encrypt` are sent
+together. If that still fails, simple replay is very likely blocked by
+nonce/session/time data inside `encrypt`.
 
 ## What we know
 
@@ -300,6 +415,17 @@ Analyzed file:
 
 - `Philips+Home+Access_4.12.1_apkcombo.com.xapk`
 - Package: `com.conex.philips`
+- Version analyzed: `4.12.1`
+
+Decompiled with `jadx` into:
+
+```text
+/Users/daabramov/projects/philips-lock-mqtt/apk-analysis/jadx
+```
+
+`assets/index.android.bundle` was also searched for the same MQTT/API strings;
+no relevant hits were found. The relevant logic is in Java/Kotlin decompiled
+code, not in the React Native bundle.
 
 Useful strings/endpoints found:
 
@@ -312,6 +438,94 @@ Useful strings/endpoints found:
 - `tcp://mqtt-sg-app.cone-x.com:5883`
 - `tcp://mqtt.idlespacetech.com:28883`
 - `philips-home-access.appspot.com`
+- `reportRandomCode`
+- `queryPartsAttr`
+- `setLockBle`
+
+HTTP API path used by the app for remote open/close:
+
+- Open: `POST https://api.idlespacetech.com:443/v3/device/open-device`
+- Close: `POST https://api.idlespacetech.com:443/v3/device/close-device`
+
+Relevant decompiled chain:
+
+- `DeviceDetailActivity.C4(...)` and `PhilipsDeviceDetailActivity.x4(...)`
+  call `fc7.C(wifiID, doorOpt, num)`.
+- `fc7.C(...)` builds `SetLockOpenCloseReq` with:
+  - `esn`: gateway serial number / Wi-Fi device id
+  - `userNumberId`: numeric user id, observed app path used `0`
+- If `dooropt == 1`, it calls `nb5.t0().C2(...)`.
+- Otherwise it calls `nb5.t0().z2(...)`.
+- `nb5.C2(...)` maps to Retrofit method `c90.A1(...)`.
+- `c90.A1(...)` is annotated as `/v3/device/open-device`.
+- `nb5.z2(...)` maps to Retrofit method `c90.t2(...)`.
+- `c90.t2(...)` is annotated as `/v3/device/close-device`.
+
+Important implication: for this device/app path, the mobile app does not build
+the MQTT `setLockBle` payload directly. The app sends an encrypted HTTP request
+to the vendor API. The vendor backend then publishes MQTT:
+
+```text
+queryPartsAttr -> setLockBle
+```
+
+HTTP request encryption/signing:
+
+- Retrofit methods use the pseudo-header `encrypt_data`.
+- Interceptor `ho1` removes/uses that header.
+- It adds `reqTime`, sorts JSON keys recursively, signs the sorted JSON with
+  RSA/SHA256 using an embedded private key, then wraps the final JSON as:
+
+```json
+{"encryptData":"<rsa-public-key-encrypted-json>"}
+```
+
+HTTP headers added by the interceptor include:
+
+- `k-tenant: philips`
+- `k-version: ""`
+- `k-signv: 1.0.0`
+- `k-language: <app language>`
+- `User-Agent: System: Android ...`
+
+Observed embedded API host constants:
+
+- `nb5.m = https://api.idlespacetech.com:443`
+- `nb5.n = https://things.idlespacetech.com`
+
+Old/plain app MQTT code also exists, but it appears to be for other paths or
+older models:
+
+- `cr6.x = "setLock"`
+- `cr6.S = "setLockBle"`
+- `WifiLockDoorOptPublishBean` has `params.dooropt`.
+- `fc7.g(byte[] pwd, Object src)` serializes JSON and encrypts it with
+  `AES/ECB/PKCS5Padding`, key `pwd`, then base64-encodes it.
+
+This old MQTT `setLock` path is not the same as the observed cloud command:
+
+- Old app MQTT topic style: `/<userId>/rpc/call`
+- Observed gateway topic style: `/orangeiot/<gatewaySN>/call`
+- Observed command function: `setLockBle`
+- Observed encrypted field: JSON property `encrypt`, base64, 240 bytes decoded.
+
+APK crypto helpers worth revisiting:
+
+- `fc7.g(...)`: JSON -> AES/ECB/PKCS5Padding -> base64
+- `fu3`: AES/ECB/NoPadding helper, includes `old encrypt error`
+- `s11`: hard-coded list of ten 16-byte AES keys used in BLE/protocol helpers
+- `x10`: AES/CBC/PKCS5Padding helper for HTTP/security wrappers
+- `eb5`: embedded RSA keys and HTTP sign/encrypt helpers
+
+Current APK conclusion:
+
+- The APK explains why changing only outer MQTT `msgId/timestamp` does not make
+  replay valid: the real command probably carries its own encrypted command
+  body generated server-side, not by the app at MQTT level.
+- For local control we likely need either:
+  - reproduce the server-side `setLockBle.encrypt` algorithm/key material; or
+  - call the same vendor HTTP API and let cloud generate `setLockBle`; or
+  - extract enough local device secrets to build an equivalent command.
 
 Likely model:
 

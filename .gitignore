@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 .DS_Store
+apk-analysis/*
+
 
 # Keep sample captured log by default, ignore future ad-hoc captures.
 logs/*

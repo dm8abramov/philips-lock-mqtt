@@ -166,8 +166,22 @@ python3 src/replay_unlock_experiment.py \
   --port 48890 \
   --respond-random-code \
   --respond-events \
+  --wait-startup-complete \
   --wait-query-reply \
   --fresh-outer
+```
+
+Exact captured payload replay, after startup completion:
+
+```sh
+python3 src/replay_unlock_experiment.py \
+  --cert certs/mqtt.crt \
+  --key certs/mqtt.key \
+  --port 48890 \
+  --respond-random-code \
+  --respond-events \
+  --wait-startup-complete \
+  --wait-query-reply
 ```
 
 ```sh
