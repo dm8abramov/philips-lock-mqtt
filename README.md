@@ -2,25 +2,63 @@
 
 Local MQTT/TLS probe and relay for a Philips Home Access gateway.
 
+Research goal: learn how to control the lock directly on the local network,
+without depending on the vendor cloud path.
+
 ## Known Device
 
+- Lock model: Philips EasyKey DDL610-5HBS
+- Gateway model: Philips DDL205
 - Gateway IP: `192.168.0.64`
 - Gateway MAC: `68:53:77:14:f0:7f`
 - Gateway serial number: `2T5C244110330`
 - Lock serial number: `61A2243910501`
+- MAC vendor/OUI: `Bouffalo Lab (Nanjing)`
 - Router: Keenetic Giga `192.168.0.1`
 - Local Mac: `192.168.0.2`
 - Cloud endpoint: `54.189.218.176:48890`
 - TLS server name: `mqtt-sea.idlespacetech.com`
 
+The gateway has no useful open TCP services on LAN. It appears to work via
+outbound MQTT over TLS only. Packet capture showed TLS certificate organization
+`Idlespacetech`.
+
+Cloud `wifiList` metadata confirms two related devices:
+
+- Lock entry: `wifiSN=61A2243910501`, `productModel=DDL610-5HBS`,
+  `deviceType=LOCK`, internal model `B6100`, BLE MAC `C071AA10039E`,
+  software `V1.43.007`, firmware `V1.43.008`, `masterSn=2T5C244110330`.
+- Gateway entry: `wifiSN=2T5C244110330`, `productModel=DDL205`,
+  `deviceType=GATEWAY`, internal model `SGAHA-2T5`, MAC
+  `68:53:77:14:F0:7F`, BLE MAC `68537714F080`, gateway version `V1.02.011`,
+  IP `192.168.0.64`.
+- Both records use tenant `philips`, data center `north-america`, timezone
+  `Europe/Moscow`, app/user numeric id `0`, and report `online=1`.
+- The lock record includes status fields such as `power=24`, `openStatus=1`,
+  `magneticStatus=2`, `partsState=1`, `gwLedStatus=1`, and `gwPowerStatus=1`.
+- The response also contains sensitive account and credential-like fields
+  (`adminName`, `uid`, `adminPwd`, `password1`, `password2`); do not commit raw
+  values for those fields.
+
+The full raw cloud response is kept locally in
+`private/cloud-wifilist-sensitive.json`. The `private/` directory is ignored by
+Git and is intended for sensitive dumps only.
+
 ## Router DNAT
 
-On Keenetic CLI:
+Keenetic SSH was initially unavailable, but Telnet worked. Firmware observed:
+KeeneticOS `5.00.C.8.0-1` on `Keenetic Giga (KN-1012)`.
+
+Use `ip static`, not `ip nat`, for this DNAT/port mapping. On Keenetic CLI:
 
 ```text
 ip static tcp 54.189.218.176 255.255.255.255 48890 192.168.0.2 48890
 system configuration save
 ```
+
+This redirects LAN traffic whose original destination is
+`54.189.218.176:48890/tcp` to `192.168.0.2:48890/tcp`. The rule does not filter
+by source IP; in practice this is expected to affect only the gateway.
 
 Rollback:
 
@@ -35,6 +73,8 @@ Use this mode when the mobile app must keep working through the real cloud:
 
 ```sh
 cd /Users/daabramov/projects/philips-lock-mqtt
+mkdir -p logs
+LOG="logs/tls-mqtt-relay-$(date +%Y%m%d-%H%M%S).log"
 python3 src/tls_mqtt_probe.py \
   --cert certs/mqtt.crt \
   --key certs/mqtt.key \
@@ -42,13 +82,15 @@ python3 src/tls_mqtt_probe.py \
   --relay-upstream-host 54.189.218.176 \
   --relay-upstream-port 48890 \
   --relay-server-name mqtt-sea.idlespacetech.com \
-  --insecure-upstream-tls
+  --insecure-upstream-tls 2>&1 | tee "$LOG"
 ```
 
 Less noisy mode for command hunting:
 
 ```sh
 cd /Users/daabramov/projects/philips-lock-mqtt
+mkdir -p logs
+LOG="logs/tls-mqtt-relay-interesting-$(date +%Y%m%d-%H%M%S).log"
 python3 src/tls_mqtt_probe.py \
   --cert certs/mqtt.crt \
   --key certs/mqtt.key \
@@ -57,13 +99,15 @@ python3 src/tls_mqtt_probe.py \
   --relay-upstream-port 48890 \
   --relay-server-name mqtt-sea.idlespacetech.com \
   --insecure-upstream-tls \
-  --interesting-only
+  --interesting-only 2>&1 | tee "$LOG"
 ```
 
 Full payload dump:
 
 ```sh
 cd /Users/daabramov/projects/philips-lock-mqtt
+mkdir -p logs
+LOG="logs/tls-mqtt-relay-verbose-$(date +%Y%m%d-%H%M%S).log"
 python3 src/tls_mqtt_probe.py \
   --cert certs/mqtt.crt \
   --key certs/mqtt.key \
@@ -72,8 +116,13 @@ python3 src/tls_mqtt_probe.py \
   --relay-upstream-port 48890 \
   --relay-server-name mqtt-sea.idlespacetech.com \
   --insecure-upstream-tls \
-  --verbose-payloads
+  --verbose-payloads 2>&1 | tee "$LOG"
 ```
+
+`--insecure-upstream-tls` is required because the real server certificate chains
+to a private Idlespacetech CA that Python does not trust. The gateway accepted a
+self-signed TLS certificate for `CN=mqtt-sea.idlespacetech.com`; no effective CA
+validation or certificate pinning was observed for this MQTT connection.
 
 ## Run Fake Broker
 
@@ -81,13 +130,24 @@ This accepts the gateway locally but does not connect to the real cloud:
 
 ```sh
 cd /Users/daabramov/projects/philips-lock-mqtt
+mkdir -p logs
+LOG="logs/tls-mqtt-fake-$(date +%Y%m%d-%H%M%S).log"
 python3 src/tls_mqtt_probe.py \
   --cert certs/mqtt.crt \
   --key certs/mqtt.key \
-  --port 48890
+  --port 48890 2>&1 | tee "$LOG"
 ```
 
 ## Captured Topics
+
+Observed MQTT CONNECT:
+
+- Protocol: MQTT 3.1.1 / level `4`
+- TLS: TLS 1.2, `ECDHE-RSA-AES256-GCM-SHA384`
+- Client ID: `wf:2T5C244110330`
+- Username: `2T5C244110330`
+- Password: empty
+- Keepalive: `60`
 
 - Gateway subscribes: `/orangeiot/2T5C244110330/call`
 - Gateway publishes events: `/orangeiot/2T5C244110330/event`
@@ -100,9 +160,37 @@ appears as MQTT username and as `wfId` in JSON payloads.
 The value `61A2243910501` is the lock serial number. It appears as `esn` in lock
 events and as `sn` in command parameters.
 
+`/encreport` details:
+
+- QoS is `1`.
+- Payload is ASCII hex.
+- Hex-decoded payload is usually `224` bytes.
+- Reports arrive roughly every 3 seconds while connected.
+- Payload decrypts with AES-128-ECB using the same gateway key as
+  `setLockBle.encrypt`: cloud metadata `password1 + password2`, interpreted as
+  hex bytes from `private/cloud-wifilist-sensitive.json`.
+- The observed startup report decrypts to an `encryptevent` JSON payload with
+  `func=reportRandomCode` and `eventparams.randomCode`.
+
+Use the local helper to decrypt captured `/encreport` payloads. It masks the
+raw `randomCode` value by default:
+
+```sh
+python3 src/decrypt_encreport.py logs/tls-mqtt-relay-verbose-20260419-144104.log
+```
+
+Use `--show-sensitive` only for local investigation when the raw random code is
+needed.
+
+Example plaintext event:
+
+```json
+{"func":"checkParts","eventparams":[{"esn":"61A2243910501"}],"msgtype":"event","devtype":"gateway","eventtype":"gwBleEvent","msgId":456,"wfId":"2T5C244110330","timestamp":"1776554120"}
+```
+
 ## Remote Unlock Flow
 
-Observed successful remote unlock:
+Observed successful remote unlock over MQTT:
 
 ```text
 cloud -> gateway /call  func=queryPartsAttr
@@ -115,94 +203,179 @@ gateway -> cloud /event func=opeBle eventCode=1 eventSource=255 userID=255
 
 Interpretation:
 
+- `queryPartsAttr` is a preflight/status query before remote control.
 - `setLockBle` is the real remote control command.
-- `dooropt: 1` was the successful remote unlock/open command.
+- `dooropt: 1` is the successful remote unlock/open command.
 - `eventCode=2 eventSource=8` means app/cloud-originated unlock/open.
-- `eventCode=1 eventSource=255` shortly after was observed during auto-close/auto-lock.
+- `eventCode=2 eventSource=4` was observed for manual physical unlock/open.
+- `eventCode=1 eventSource=255` shortly after was observed during auto-close or
+  auto-lock.
 
-More details are in [docs/notes.md](docs/notes.md).
+Gateway responses expose the semantic command parameter:
+
+```json
+{"func":"setLockBle","code":200,"esn":"61A2243910501","params":{"dooropt":1},"msgtype":"response","wfId":"2T5C244110330"}
+```
+
+MQTT `setLockBle.encrypt` is base64 over `240` encrypted bytes. It decrypts with
+AES-128-ECB. The key is the gateway cloud metadata `password1 + password2`,
+interpreted as hex bytes, from `private/cloud-wifilist-sensitive.json`.
+The decrypted payload is JSON:
+
+```json
+{
+  "msgtype": "request",
+  "func": "setLockBle",
+  "params": {
+    "dooropt": 1,
+    "userNumberId": null,
+    "offlinePwd": "<sensitive one-time code>"
+  },
+  "userId": "<app uid>",
+  "wfId": "2T5C244110330",
+  "esn": "61A2243910501",
+  "timestamp": "<unix timestamp>"
+}
+```
+
+Use the local helper to decrypt captured commands. Its output contains sensitive
+`offlinePwd` values, so keep it out of Git:
+
+```sh
+python3 src/decrypt_setlock_ble.py logs/tls-mqtt-relay-verbose-20260419-144104.log
+```
+
+The phone-to-cloud HTTP request is a separate encrypted layer:
+
+```text
+POST https://api.idlespacetech.com/v3/gateway/set-lock-open
+body: {"encryptData":"<base64>"}
+```
+
+Captured HTTP `encryptData` values decode to `384` bytes and do not share
+16-byte blocks with MQTT `setLockBle.encrypt`. The backend appears to decrypt
+the app request and generate the MQTT command for the gateway.
 
 ## Replay Experiment
 
-Experimental fake broker for testing whether a previously captured `setLockBle`
-command can be replayed without the real cloud:
-
-```sh
-cd /Users/daabramov/projects/philips-lock-mqtt
-python3 src/replay_unlock_experiment.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890
-```
+Experimental fake broker for testing local unlock without the real cloud. Use it
+only when the DNAT rule is active and the gateway is expected to connect to the
+local Mac.
 
 Behavior:
 
 - accepts gateway MQTT/TLS connection;
 - responds to CONNECT/SUBSCRIBE/PUBLISH/PING;
-- after the gateway subscribes to `/orangeiot/2T5C244110330/call`, sends the
-  captured `queryPartsAttr`;
-- then sends the captured `setLockBle` with the old encrypted payload.
+- sends cloud-like `eventResponse` messages for startup events;
+- waits for startup `keyListBle` with `eventparams.c`;
+- optionally sends captured `queryPartsAttr` and waits for `code=200`;
+- sends `setLockBle`.
 
-Variant without the preflight query:
+Recommended replay command:
 
 ```sh
 cd /Users/daabramov/projects/philips-lock-mqtt
+mkdir -p logs
+LOG="logs/replay-unlock-fresh-inner-$(date +%Y%m%d-%H%M%S).log"
 python3 src/replay_unlock_experiment.py \
   --cert certs/mqtt.crt \
   --key certs/mqtt.key \
   --port 48890 \
-  --skip-query
-```
-
-Recommended replay variants:
-
-```sh
-# Best next replay test: mimic cloud event responses, wait for query code=200,
-# mimic reportRandomCode, and refresh only outer msgId/timestamp while keeping
-# old encrypt.
-python3 src/replay_unlock_experiment.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
+  --mitm-log logs/tls-mqtt-relay-verbose-20260419-144104.log \
+  --capture-index -1 \
   --respond-random-code \
   --respond-events \
   --wait-startup-complete \
   --wait-query-reply \
-  --fresh-outer
+  --fresh-outer 2>&1 | tee "$LOG"
 ```
 
-Exact captured payload replay, after startup completion:
+`--mitm-log` is currently used as a source of a known-good command template,
+including `offlinePwd`. When `private/cloud-wifilist-sensitive.json` is present,
+`--fresh-outer` decrypts `setLockBle.encrypt`, updates both outer and inner
+`msgId`/`timestamp`, and re-encrypts the command with AES-128-ECB. The replay
+log masks the actual `offlinePwd` value.
 
-```sh
-python3 src/replay_unlock_experiment.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --respond-random-code \
-  --respond-events \
-  --wait-startup-complete \
-  --wait-query-reply
+Successful replay should log:
+
+```text
+gateway CONNECT ...
+observed startup keyListBle c
+replay -> gateway setLockBle encrypted ...
+setLockBle reply code=200 params={'dooropt': 1}
+observed unlock event after setLockBle
 ```
 
-```sh
-# Send queryPartsAttr, wait for its reply, then send old setLockBle.
-python3 src/replay_unlock_experiment.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --wait-query-reply
-```
+## Current Knowledge Gaps
 
-```sh
-# Same, but replace only outer msgId/timestamp. The captured encrypt is unchanged.
-python3 src/replay_unlock_experiment.py \
-  --cert certs/mqtt.crt \
-  --key certs/mqtt.key \
-  --port 48890 \
-  --wait-query-reply \
-  --fresh-outer
-```
+What we know:
 
-Use this only when the DNAT rule is active and the gateway is expected to connect
-to the local Mac. The experiment intentionally does not modify the working relay
-script.
+- Local MQTT MITM works.
+- The gateway can be kept connected by responding correctly to MQTT control
+  packets.
+- The gateway command topic is known.
+- MQTT `setLockBle.encrypt` can be decrypted and re-encrypted locally with the
+  gateway `password1 + password2` AES-128-ECB key.
+- MQTT `/encreport` can be decrypted with the same gateway key. The observed
+  startup report is `func=reportRandomCode` and carries
+  `eventparams.randomCode`.
+- Some gateway data is plaintext JSON.
+
+What we still want to learn:
+
+- What `reportRandomCode.eventparams.randomCode` is used for after the cloud
+  acknowledges it.
+- How `offlinePwd` is generated and whether it is reusable, time-based, or
+  derived from another secret.
+- Whether local replay succeeds with a refreshed encrypted command after startup
+  sync.
+- How the phone-to-cloud `encryptData` envelope is generated.
+
+Useful next experiment: start `replay_unlock_experiment.py`, reconnect the
+gateway through DNAT, and check whether the gateway replies `setLockBle
+code=200` followed by `opeBle eventSource=8 eventCode=2`.
+
+## APK Notes
+
+Analyzed file:
+
+- `Philips+Home+Access_4.12.1_apkcombo.com.xapk`
+- Package: `com.conex.philips`
+- Version analyzed: `4.12.1`
+- Decompiled path: `apk-analysis/jadx`
+
+`assets/index.android.bundle` was searched for the same MQTT/API strings; no
+relevant hits were found. The relevant logic is in Java/Kotlin decompiled code,
+not in the React Native bundle.
+
+Useful strings/endpoints found:
+
+- `SendWifi`
+- `NetworkSetup`
+- `xMP2P_CMD_WIFI_CONFIG`
+- `xMP2P_CMD_GET_WIFILIST`
+- `xMP2P_CMD_CTRL_MQTT`
+- `https://app.cone-x.com:8090/`
+- `tcp://mqtt-sg-app.cone-x.com:5883`
+- `tcp://mqtt.idlespacetech.com:28883`
+- `philips-home-access.appspot.com`
+- `reportRandomCode`
+- `queryPartsAttr`
+- `setLockBle`
+
+HTTP API paths observed/found for remote open/close:
+
+- iOS observed open path: `POST https://api.idlespacetech.com:443/v3/gateway/set-lock-open`
+- Open: `POST https://api.idlespacetech.com:443/v3/device/open-device`
+- Close: `POST https://api.idlespacetech.com:443/v3/device/close-device`
+
+Relevant decompiled chain:
+
+- `DeviceDetailActivity.C4(...)` and `PhilipsDeviceDetailActivity.x4(...)` call
+  `fc7.C(wifiID, doorOpt, num)`.
+- `fc7.C(...)` builds `SetLockOpenCloseReq` with `esn` as gateway serial number
+  / Wi-Fi device id and `userNumberId`; observed app path used `0`.
+- If `dooropt == 1`, it calls `nb5.t0().C2(...)`; otherwise it calls
+  `nb5.t0().z2(...)`.
+- `nb5.C2(...)` maps to Retrofit method `c90.A1(...)`.
+- `c90.A1(...)` is annotated as `/v3/device/open-device`.

@@ -35,7 +35,7 @@ def blocks_for_encrypt(encrypt):
 
 def main():
     parser = argparse.ArgumentParser(description="Compare 16-byte blocks in captured setLockBle.encrypt values")
-    parser.add_argument("paths", nargs="+", help="MITM logs and/or docs/notes.md")
+    parser.add_argument("paths", nargs="+", help="MITM logs and/or README.md")
     args = parser.parse_args()
 
     samples = []

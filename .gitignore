@@ -8,3 +8,5 @@ apk-analysis/*
 logs/*
 !logs/remote-unlock-full.log
 
+# Local sensitive dumps and credentials.
+private/

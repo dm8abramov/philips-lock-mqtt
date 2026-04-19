@@ -211,6 +211,13 @@ def compact_publish_summary(flags, payload):
     return f"{prefix} payload_len={len(bytes.fromhex(parsed['payload_hex']))}"
 
 
+def iter_verbose_publish_fields(parsed):
+    for key, value in parsed.items():
+        if key == "payload_text" and "json" in parsed:
+            continue
+        yield key, value
+
+
 def should_log_packet(direction, packet, interesting_only):
     if not interesting_only:
         return True
@@ -279,7 +286,7 @@ def log_mqtt_packet(direction, packet, verbose_payloads=False):
         print(f"[{time.strftime('%H:%M:%S')}] {direction} {compact_publish_summary(flags, payload)}", flush=True)
         if verbose_payloads:
             parsed = parse_publish(flags, payload)
-            for key, value in parsed.items():
+            for key, value in iter_verbose_publish_fields(parsed):
                 print(f"  {key}: {value}", flush=True)
     elif packet_type == 8:
         packet_id, topics = parse_subscribe(payload)
@@ -423,8 +430,9 @@ def handle_fake_client(raw_conn, addr, context, verbose_payloads):
                 print(f"[{time.strftime('%H:%M:%S')}] sent CONNACK accepted", flush=True)
             elif packet_type == 3:
                 parsed = parse_publish(flags, payload)
-                for key, value in parsed.items():
-                    print(f"  {key}: {value}", flush=True)
+                if not verbose_payloads:
+                    for key, value in iter_verbose_publish_fields(parsed):
+                        print(f"  {key}: {value}", flush=True)
                 if parsed.get("qos") == 1 and parsed.get("packet_id") is not None:
                     conn.sendall(b"\x40\x02" + struct.pack("!H", parsed["packet_id"]))
                     print(f"[{time.strftime('%H:%M:%S')}] sent PUBACK id={parsed['packet_id']}", flush=True)
