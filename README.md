@@ -56,26 +56,25 @@ The full raw cloud response is kept locally in
 `private/cloud-wifilist-sensitive.json`. The `private/` directory is ignored by
 Git and is intended for sensitive dumps only.
 
-## Router DNAT
+## Router Redirect
 
 Keenetic SSH was initially unavailable, but Telnet worked. Firmware observed:
 KeeneticOS `5.00.C.8.0-1` on `Keenetic Giga (KN-1012)`.
 
-Use `ip static`, not `ip nat`, for this DNAT/port mapping. On Keenetic CLI:
+Use a DNS override on Keenetic CLI so the gateway connects to the local Mac:
 
 ```text
-ip static tcp 54.189.218.176 255.255.255.255 48890 192.168.0.2 48890
+ip host mqtt-sea.idlespacetech.com 192.168.0.2
 system configuration save
 ```
 
-This redirects LAN traffic whose original destination is
-`54.189.218.176:48890/tcp` to `192.168.0.2:48890/tcp`. The rule does not filter
-by source IP; in practice this is expected to affect only the gateway.
+This sends the gateway to the local relay by hostname while allowing the relay
+script to connect to the real cloud by IP.
 
 Rollback:
 
 ```text
-no ip static tcp 54.189.218.176 255.255.255.255 48890 192.168.0.2 48890
+no ip host mqtt-sea.idlespacetech.com
 system configuration save
 ```
 
@@ -86,6 +85,9 @@ Use this mode when the mobile app must keep working through the real cloud:
 ```sh
 make relay
 ```
+
+Router setup for this mode should use the `ip host` override described above.
+`make relay` also filters downstream clients to the known gateway IP by default.
 
 Less noisy mode for command hunting:
 

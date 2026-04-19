@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import errno
 import json
 import socket
 import ssl
@@ -13,6 +14,9 @@ from tls_mqtt_probe import (
     packet_bytes,
     parse_publish,
     read_mqtt_packet,
+    shutdown_mqtt,
+    close_mqtt,
+    send_mqtt,
     should_log_packet,
 )
 
@@ -23,7 +27,7 @@ def now():
 
 def send_packet(conn, send_lock, packet):
     with send_lock:
-        conn.sendall(packet)
+        return send_mqtt(conn, packet)
 
 
 def is_delayed_publish(packet, match_func):
@@ -57,13 +61,14 @@ def delayed_send(dst, dst_lock, packet, delay_seconds, command_index, data):
     time.sleep(delay_seconds)
     packet_type, flags, _remaining, _encoded_len, payload = packet
     try:
-        send_packet(dst, dst_lock, packet_bytes(packet_type, flags, payload))
+        if not send_packet(dst, dst_lock, packet_bytes(packet_type, flags, payload)):
+            raise ConnectionError("destination closed")
         print(
             f"[{now()}] delay#{command_index} forwarded func={data.get('func')} "
             f"msgId={msg_id} timestamp={timestamp}",
             flush=True,
         )
-    except OSError as exc:
+    except (ConnectionError, OSError) as exc:
         print(f"[{now()}] delay#{command_index} forward failed: {exc}", flush=True)
 
 
@@ -83,10 +88,7 @@ def relay_loop(
         packet = read_mqtt_packet(src)
         if packet is None:
             print(f"[{now()}] {direction} closed", flush=True)
-            try:
-                dst.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+            shutdown_mqtt(dst)
             return
 
         if should_log_packet(direction, packet, interesting_only):
@@ -118,7 +120,11 @@ def relay_loop(
             ).start()
             continue
 
-        send_packet(dst, dst_lock, packet_bytes(packet_type, flags, payload))
+        if not send_packet(dst, dst_lock, packet_bytes(packet_type, flags, payload)):
+            print(f"[{now()}] {direction} forward failed", flush=True)
+            shutdown_mqtt(src)
+            shutdown_mqtt(dst)
+            return
 
 
 def handle_client(raw_conn, addr, context, args):
@@ -188,10 +194,7 @@ def handle_client(raw_conn, addr, context, args):
     finally:
         for conn in (downstream, upstream, raw_conn):
             if conn:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
+                close_mqtt(conn)
 
 
 def main():
@@ -226,7 +229,14 @@ def main():
     )
 
     while True:
-        conn, addr = sock.accept()
+        try:
+            conn, addr = sock.accept()
+        except OSError as exc:
+            if exc.errno == errno.EMFILE:
+                print(f"[{now()}] accept failed: too many open files; retrying", flush=True)
+                time.sleep(1)
+                continue
+            raise
         threading.Thread(target=handle_client, args=(conn, addr, context, args), daemon=True).start()
 
 

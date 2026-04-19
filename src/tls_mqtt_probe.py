@@ -2,6 +2,7 @@
 import argparse
 import binascii
 from collections.abc import Mapping
+import errno
 import json
 import string
 import socket
@@ -11,10 +12,43 @@ import threading
 import time
 
 
+def recv_mqtt(conn, size):
+    try:
+        return conn.recv(size)
+    except (ConnectionError, ssl.SSLError, OSError):
+        return b""
+
+
+def send_mqtt(conn, data):
+    try:
+        conn.sendall(data)
+        return True
+    except (ConnectionError, ssl.SSLError, OSError):
+        return False
+
+
+def shutdown_mqtt(conn):
+    try:
+        conn.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
+def close_mqtt(conn):
+    try:
+        conn.close()
+    except OSError:
+        pass
+
+
+def client_allowed(addr, allowed_client_ips):
+    return not allowed_client_ips or addr[0] in allowed_client_ips
+
+
 def read_exact(conn, size):
     data = bytearray()
     while len(data) < size:
-        chunk = conn.recv(size - len(data))
+        chunk = recv_mqtt(conn, size - len(data))
         if not chunk:
             break
         data.extend(chunk)
@@ -26,7 +60,7 @@ def read_remaining_length(conn):
     value = 0
     raw = bytearray()
     while True:
-        encoded = conn.recv(1)
+        encoded = recv_mqtt(conn, 1)
         if not encoded:
             return None, bytes(raw)
         byte = encoded[0]
@@ -253,7 +287,7 @@ def should_log_packet(direction, packet, interesting_only):
 
 
 def read_mqtt_packet(conn):
-    first = conn.recv(1)
+    first = recv_mqtt(conn, 1)
     if not first:
         return None
 
@@ -342,16 +376,17 @@ def relay_loop(src, dst, direction, verbose_payloads, interesting_only):
         packet = read_mqtt_packet(src)
         if packet is None:
             print(f"[{time.strftime('%H:%M:%S')}] {direction} closed", flush=True)
-            try:
-                dst.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+            shutdown_mqtt(dst)
             return
 
         if should_log_packet(direction, packet, interesting_only):
             log_mqtt_packet(direction, packet, verbose_payloads)
         packet_type, flags, _remaining, _encoded_len, payload = packet
-        dst.sendall(packet_bytes(packet_type, flags, payload))
+        if not send_mqtt(dst, packet_bytes(packet_type, flags, payload)):
+            print(f"[{time.strftime('%H:%M:%S')}] {direction} forward failed", flush=True)
+            shutdown_mqtt(src)
+            shutdown_mqtt(dst)
+            return
 
 
 def handle_relay_client(
@@ -400,10 +435,7 @@ def handle_relay_client(
     finally:
         for conn in (downstream, upstream, raw_conn):
             if conn:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
+                close_mqtt(conn)
 
 
 def handle_fake_client(raw_conn, addr, context, verbose_payloads):
@@ -426,7 +458,8 @@ def handle_fake_client(raw_conn, addr, context, verbose_payloads):
             log_mqtt_packet("gateway -> fake", packet, verbose_payloads)
 
             if packet_type == 1:
-                conn.sendall(b"\x20\x02\x00\x00")
+                if not send_mqtt(conn, b"\x20\x02\x00\x00"):
+                    return
                 print(f"[{time.strftime('%H:%M:%S')}] sent CONNACK accepted", flush=True)
             elif packet_type == 3:
                 parsed = parse_publish(flags, payload)
@@ -434,7 +467,8 @@ def handle_fake_client(raw_conn, addr, context, verbose_payloads):
                     for key, value in iter_verbose_publish_fields(parsed):
                         print(f"  {key}: {value}", flush=True)
                 if parsed.get("qos") == 1 and parsed.get("packet_id") is not None:
-                    conn.sendall(b"\x40\x02" + struct.pack("!H", parsed["packet_id"]))
+                    if not send_mqtt(conn, b"\x40\x02" + struct.pack("!H", parsed["packet_id"])):
+                        return
                     print(f"[{time.strftime('%H:%M:%S')}] sent PUBACK id={parsed['packet_id']}", flush=True)
             elif packet_type == 8:
                 packet_id, topics = parse_subscribe(payload)
@@ -443,10 +477,12 @@ def handle_fake_client(raw_conn, addr, context, verbose_payloads):
                     print(f"  subscribe: {topic} qos={qos}", flush=True)
                 granted = bytes([qos for _, qos in topics])
                 body = struct.pack("!H", packet_id) + granted
-                conn.sendall(b"\x90" + encode_remaining_length(len(body)) + body)
+                if not send_mqtt(conn, b"\x90" + encode_remaining_length(len(body)) + body):
+                    return
                 print(f"[{time.strftime('%H:%M:%S')}] sent SUBACK id={packet_id}", flush=True)
             elif packet_type == 12:
-                conn.sendall(b"\xd0\x00")
+                if not send_mqtt(conn, b"\xd0\x00"):
+                    return
                 print(f"[{time.strftime('%H:%M:%S')}] sent PINGRESP", flush=True)
             elif packet_type == 14:
                 print(f"[{time.strftime('%H:%M:%S')}] received DISCONNECT", flush=True)
@@ -458,7 +494,9 @@ def handle_fake_client(raw_conn, addr, context, verbose_payloads):
     except Exception as exc:
         print(f"[{time.strftime('%H:%M:%S')}] error from {addr[0]}:{addr[1]}: {exc}", flush=True)
     finally:
-        raw_conn.close()
+        if "conn" in locals():
+            close_mqtt(conn)
+        close_mqtt(raw_conn)
 
 
 def main():
@@ -470,6 +508,12 @@ def main():
     parser.add_argument("--relay-upstream-host")
     parser.add_argument("--relay-upstream-port", type=int, default=48890)
     parser.add_argument("--relay-server-name", default="mqtt-sea.idlespacetech.com")
+    parser.add_argument(
+        "--allow-client-ip",
+        action="append",
+        default=[],
+        help="only accept downstream clients from this IP; repeat for multiple IPs",
+    )
     parser.add_argument(
         "--insecure-upstream-tls",
         action="store_true",
@@ -505,7 +549,21 @@ def main():
         print(f"listening on {args.host}:{args.port} in fake broker mode", flush=True)
 
     while True:
-        conn, addr = sock.accept()
+        try:
+            conn, addr = sock.accept()
+        except OSError as exc:
+            if exc.errno == errno.EMFILE:
+                print(f"[{time.strftime('%H:%M:%S')}] accept failed: too many open files; retrying", flush=True)
+                time.sleep(1)
+                continue
+            raise
+        if args.relay_upstream_host and not client_allowed(addr, set(args.allow_client_ip)):
+            print(
+                f"[{time.strftime('%H:%M:%S')}] rejected downstream from {addr[0]}:{addr[1]}",
+                flush=True,
+            )
+            close_mqtt(conn)
+            continue
         if args.relay_upstream_host:
             thread = threading.Thread(
                 target=handle_relay_client,

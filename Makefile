@@ -6,6 +6,7 @@ PORT ?= 48890
 UPSTREAM_HOST ?= 54.189.218.176
 UPSTREAM_PORT ?= 48890
 SERVER_NAME ?= mqtt-sea.idlespacetech.com
+GATEWAY_IP ?= 192.168.0.64
 LOG_DIR ?= logs
 PRIVATE_WIFILIST ?= private/cloud-wifilist-sensitive.json
 
@@ -29,6 +30,7 @@ relay: logs
 	  --relay-upstream-host "$(UPSTREAM_HOST)" \
 	  --relay-upstream-port "$(UPSTREAM_PORT)" \
 	  --relay-server-name "$(SERVER_NAME)" \
+	  --allow-client-ip "$(GATEWAY_IP)" \
 	  --insecure-upstream-tls 2>&1 | tee "$$LOG"
 
 relay-interesting: logs
@@ -40,6 +42,7 @@ relay-interesting: logs
 	  --relay-upstream-host "$(UPSTREAM_HOST)" \
 	  --relay-upstream-port "$(UPSTREAM_PORT)" \
 	  --relay-server-name "$(SERVER_NAME)" \
+	  --allow-client-ip "$(GATEWAY_IP)" \
 	  --insecure-upstream-tls \
 	  --interesting-only 2>&1 | tee "$$LOG"
 
@@ -52,6 +55,7 @@ relay-verbose: logs
 	  --relay-upstream-host "$(UPSTREAM_HOST)" \
 	  --relay-upstream-port "$(UPSTREAM_PORT)" \
 	  --relay-server-name "$(SERVER_NAME)" \
+	  --allow-client-ip "$(GATEWAY_IP)" \
 	  --insecure-upstream-tls \
 	  --verbose-payloads 2>&1 | tee "$$LOG"
 
