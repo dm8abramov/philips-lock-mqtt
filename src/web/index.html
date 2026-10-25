@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Philips · Замок</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body><main>
+  <header><span class="brand">PHILIPS <span>LOCAL</span></span><span id="connection" class="badge">Подключение…</span></header>
+  <div class="page-heading"><div><p class="eyebrow">ДОМАШНИЙ ДОСТУП</p><h1>Входная дверь</h1><p class="subtitle">EasyKey DDL610 · Шлюз DDL205</p></div><p class="poll-note" id="poll-note">Страница обновляется каждые 2 секунды</p></div>
+  <div class="overview">
+    <section class="card lock-card" aria-labelledby="status">
+      <div class="lock-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="7" y="14" width="18" height="14" rx="4"/><path d="M11 14V9a5 5 0 0 1 10 0v5M16 20v3"/></svg></div>
+      <h2 id="status">Состояние неизвестно</h2><p id="detail" class="muted">Ожидаем подключения шлюза</p>
+      <div class="metrics"><div><span>Батарея</span><strong id="battery">—</strong></div><div><span>Данные получены</span><strong id="updated">—</strong></div></div>
+      <div class="actions"><button id="unlock" disabled>Открыть замок</button><button class="secondary" id="refresh" disabled>Обновить состояние</button></div>
+      <p id="message" role="status" aria-live="polite"></p>
+    </section>
+    <section class="activity-summary" aria-label="Последние события">
+      <article class="card signal-card" id="bell-card"><div class="signal-heading"><span>Дверной звонок</span><span class="count" id="bell-count">0</span></div><strong id="bell-last">Звонков ещё не было</strong><p id="bell-detail" class="muted">С момента запуска программы</p></article>
+      <article class="card signal-card" id="failed-card"><div class="signal-heading"><span>Неверные попытки</span><span class="count" id="failed-count">0</span></div><strong id="failed-last">Событий ещё не было</strong><p class="muted">Тревоги после серии неверных отпечатков. Число отдельных попыток и срок блокировки неизвестны.</p></article>
+      <article class="card signal-card"><div class="signal-heading"><span>Последнее открытие</span><span class="count" id="unlock-count">0</span></div><strong id="unlock-method">Открытий ещё не было</strong><p id="unlock-last" class="muted">С момента запуска программы</p></article>
+    </section>
+  </div>
+  <div class="data-grid">
+    <section class="card data-card">
+      <div class="section-heading"><h2>Шлюз</h2><span id="gateway-state" class="badge">Нет связи</span></div>
+      <section class="outlet" aria-labelledby="outlet-title">
+        <div class="outlet-heading"><h3 id="outlet-title">Розетка шлюза</h3><span class="badge">Только просмотр</span></div>
+        <p id="outlet-state" class="outlet-state" role="status" aria-live="polite">Состояние неизвестно</p>
+        <p id="outlet-updated" class="muted">Ожидаем показание шлюза</p>
+        <p class="muted">Состояние обновляется по сообщениям шлюза.</p>
+        <p class="outlet-control-note">Переключение — кнопкой на шлюзе. Команда управления из программы пока не найдена.</p>
+      </section>
+      <dl id="gateway-data" class="data-list"></dl>
+    </section>
+    <section class="card data-card"><div class="section-heading"><h2>Замок</h2><span id="lock-link" class="badge">Нет данных</span></div><dl id="lock-data" class="data-list"></dl></section>
+  </div>
+  <details class="card settings"><summary>Все параметры устройства <span>Звук, режимы, датчики и версии</span></summary><p class="muted">Значения переданы устройством. Для нерасшифрованных кодов смысл и единицы пока не установлены. Изменение настроек не поддерживается.</p><div class="parameters-grid"><div><h3>Настройки и состояние</h3><dl id="status-params" class="data-list"></dl></div><div><h3>Информация о замке</h3><dl id="lock-params" class="data-list"></dl><h3>Информация о шлюзе</h3><dl id="gateway-params" class="data-list"></dl></div></div></details>
+  <section class="card journal"><div class="section-heading"><div><h2>Журнал событий</h2><p class="muted" id="journal-note">Последние 250 записей · хранятся до остановки программы</p></div><label class="filter-label">Показать<select id="event-filter"><option value="all">Все события</option><option value="access">Открытия и запирания</option><option value="bell">Звонки</option><option value="failed">Неверные попытки</option><option value="gateway">Шлюз и связь</option><option value="history">Архив устройства</option><option value="other">Остальные</option></select></label></div><ol id="events"><li class="empty">Ожидаем первые события от шлюза</li></ol></section>
+  <footer>Локальное соединение · Без облака · Показания обновляются по сообщениям шлюза<br>Архивные записи не меняют текущий статус и счётчики. Запирание из интерфейса пока недоступно.</footer>
+</main></body></html>

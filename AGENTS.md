@@ -1,52 +1,46 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+## Project Structure
 
-This repository contains Python tools for probing, relaying, and replaying MQTT/TLS traffic from a Philips Home Access gateway.
+This project provides a local web UI and MQTT/TLS broker for a Philips Home Access
+gateway. The executable entry point is `src/local_lock_ui.py`.
 
-- `src/` contains executable Python scripts. Main entry points are `tls_mqtt_probe.py`, `capture_delay_mitm.py`, and `replay_unlock_experiment.py`.
-- `scripts/` contains local helper scripts, currently `generate-cert.sh`.
-- `certs/` stores the local TLS certificate and key used by the probe.
-- `README.md` is the canonical place for run instructions, investigation notes, and protocol observations.
-- `logs/` is for captured runtime logs. Most logs are ignored by Git; keep committed samples intentional.
-- `requirements.txt` documents that the project currently has no third-party Python dependencies.
+- `src/lock_protocol.py` contains MQTT framing, encryption and Philips command helpers.
+- `src/telemetry.py` allowlists telemetry, decodes historical records and deduplicates events.
+- `src/web/` contains the browser UI, served locally without external resources.
+- `tests/` contains standard-library unittest checks for control, HTTP and telemetry.
+- `scripts/generate-cert.sh` creates local TLS certificates for initial setup.
+- `README.md` documents current setup and operation; `docs/protocol.md` preserves research findings.
+- `private/`, `certs/` and `logs/` contain sensitive local configuration and historical captures.
 
-## Build, Test, and Development Commands
+## Commands
 
-- `python3 -m py_compile src/*.py` checks all Python files for syntax errors.
-- `sh scripts/generate-cert.sh` creates `certs/mqtt.crt` and `certs/mqtt.key` for local TLS interception.
-- Run the relay with logging:
+- `make ui` runs the application (also the default make target).
+- `make compile` checks Python syntax.
+- `make test` runs unit tests without physical lock commands.
+- `make certs` generates TLS certificate files; do not regenerate existing keys unnecessarily.
 
-```sh
-mkdir -p logs
-LOG="logs/tls-mqtt-relay-$(date +%Y%m%d-%H%M%S).log"
-python3 src/tls_mqtt_probe.py --cert certs/mqtt.crt --key certs/mqtt.key --port 48890 \
-  --relay-upstream-host 54.189.218.176 --relay-upstream-port 48890 \
-  --relay-server-name mqtt-sea.idlespacetech.com --insecure-upstream-tls 2>&1 | tee "$LOG"
-```
+Before committing, run `make compile` and `make test`. Do not run physical unlock
+commands as part of automated tests. Debugging/replay scripts have been removed;
+use the application entry point and protocol module for current work.
 
-Use the full command variants in `README.md` for fake broker, verbose relay, and replay experiments.
+## Coding Style
 
-## Coding Style & Naming Conventions
+Use Python 3 standard-library APIs unless a dependency is clearly justified and
+added to `requirements.txt`. Follow the existing style: 4-space indentation,
+`snake_case` functions and variables, small parsing helpers, and explicit
+`flush=True` for live terminal logs. Keep protocol parsing byte-oriented.
 
-Use Python 3 standard-library APIs only unless a dependency is clearly justified and added to `requirements.txt`. Follow the existing style: 4-space indentation, `snake_case` functions and variables, small parsing helpers, and explicit `flush=True` for live terminal logs. Keep protocol parsing byte-oriented and avoid ad hoc text parsing when `struct`, `json`, or typed byte operations are clearer.
+## Changes and Review
 
-## Testing Guidelines
+Use concise, present-tense commit messages. Describe the purpose, affected
+behavior and checks run. Note router/DNS assumptions when live behavior depends
+on gateway routing. Keep research observations separate from confirmed current
+behavior; do not expose unverified lock commands in the UI.
 
-There is no formal test suite yet. Before committing, run:
+## Sensitive Data
 
-```sh
-python3 -m py_compile src/*.py
-```
-
-For behavior changes, run the relevant mode from `README.md` and capture a fresh timestamped log under `logs/`. When adding tests later, prefer focused `pytest` tests under `tests/` with names like `test_parse_publish_json_payload`.
-
-## Commit & Pull Request Guidelines
-
-Git history is minimal and uses short imperative summaries such as `init` and `all`. Prefer concise, present-tense commit messages that describe the change, for example `avoid duplicate verbose JSON payload output`.
-
-Pull requests should include the purpose, affected scripts, exact commands run, and any relevant log filename. Note router/DNAT assumptions when a change depends on live gateway behavior.
-
-## Security & Configuration Tips
-
-Treat certificates, captured payloads, serial numbers, IPs, and logs as sensitive. Do not commit new private keys or ad hoc captures unless they are intentionally sanitized samples. Use timestamped log files so runs are reproducible without overwriting prior evidence.
+Treat certificates, captured payloads, serial numbers, IPs and logs as sensitive.
+Do not commit new private keys or raw credential captures. Never include keys,
+random codes or offline passwords in the web API or journal. Preserve timestamped
+captures without overwriting evidence. Keep the web UI bound to loopback.
