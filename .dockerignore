@@ -6,7 +6,6 @@
 !addon/protected_report.py
 !addon/paired_gateway.py
 !addon/settings.py
-!addon/mqtt.crt
 !custom_components/
 !custom_components/philips_easykey/
 !custom_components/philips_easykey/addon_status.py
@@ -14,6 +13,8 @@
 !custom_components/philips_easykey/control.py
 !custom_components/philips_easykey/gateway.py
 !custom_components/philips_easykey/mqtt.py
+!custom_components/philips_easykey/mqtt.crt
+!custom_components/philips_easykey/setup.py
 !custom_components/philips_easykey/telemetry.py
 !wheels/
 !wheels/*.whl

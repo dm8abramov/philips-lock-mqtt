@@ -2,30 +2,26 @@
   "config": {
     "step": {
       "user": {
-        "menu_options": {
-          "addon": "Приложение Philips EasyKey Telemetry",
-          "direct": "Прямое подключение"
-        }
-      },
-      "direct": {
+        "description": "Заполните параметры здесь, затем запустите приложение Philips EasyKey Telemetry.",
         "data": {
-          "host": "IPv4-адрес шлюза Philips"
-        }
-      },
-      "addon": {
-        "title": "Подключение приложения",
-        "description": "Для отпирания используйте одинаковый ключ управления здесь и в приложении.",
-        "data": {
+          "gateway_host": "IPv4-адрес DDL205",
+          "gateway_sn": "Серийный номер шлюза",
           "lock_sn": "Серийный номер замка",
-          "control_key": "Ключ управления (необязательно)"
+          "model": "Код модели замка",
+          "mac": "BLE MAC-адрес замка",
+          "user_id": "Идентификатор пользователя",
+          "gateway_key": "Ключ DDL205 (32 шестнадцатеричных символа)",
+          "tls_private_key": "Закрытый ключ TLS (PEM или Base64)",
+          "enable_unlock": "Включить отпирание из Home Assistant"
         }
       }
     },
     "error": {
-      "invalid_host": "Введите IPv4-адрес шлюза Philips.",
-      "connection_files": "Проверьте файлы device.json, mqtt.crt и mqtt.key в /config/philips_easykey/.",
-      "invalid_serial": "Введите серийный номер замка.",
-      "invalid_control_key": "Введите 64 шестнадцатеричных символа."
+      "invalid_host": "Введите IPv4-адрес шлюза.",
+      "required_value": "Заполните поле.",
+      "invalid_gateway_key": "Введите ключ из 32 шестнадцатеричных символов.",
+      "invalid_tls_key": "Введите закрытый ключ от сертификата, встроенного в приложение.",
+      "save_failed": "Home Assistant не смог сохранить настройки."
     },
     "abort": {
       "already_configured": "Philips EasyKey уже настроен."
@@ -34,21 +30,26 @@
   "options": {
     "step": {
       "init": {
+        "description": "После сохранения перезапустите приложение Philips EasyKey Telemetry.",
         "data": {
-          "use_addon": "Получать показания из приложения Philips EasyKey Telemetry"
-        }
-      },
-      "addon": {
-        "data": {
+          "gateway_host": "IPv4-адрес DDL205",
+          "gateway_sn": "Серийный номер шлюза",
           "lock_sn": "Серийный номер замка",
-          "control_key": "Ключ управления (необязательно)"
-        },
-        "description": "Пустое поле оставляет текущий ключ управления."
+          "model": "Код модели замка",
+          "mac": "BLE MAC-адрес замка",
+          "user_id": "Идентификатор пользователя",
+          "gateway_key": "Ключ DDL205 (32 шестнадцатеричных символа)",
+          "tls_private_key": "Закрытый ключ TLS (PEM или Base64)",
+          "enable_unlock": "Включить отпирание из Home Assistant"
+        }
       }
     },
     "error": {
-      "invalid_serial": "Введите серийный номер замка.",
-      "invalid_control_key": "Введите 64 шестнадцатеричных символа."
+      "invalid_host": "Введите IPv4-адрес шлюза.",
+      "required_value": "Заполните поле.",
+      "invalid_gateway_key": "Введите ключ из 32 шестнадцатеричных символов.",
+      "invalid_tls_key": "Введите закрытый ключ от сертификата, встроенного в приложение.",
+      "save_failed": "Home Assistant не смог сохранить настройки."
     }
   },
   "exceptions": {

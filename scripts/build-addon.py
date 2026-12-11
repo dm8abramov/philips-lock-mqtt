@@ -10,12 +10,14 @@ FILES = (
     "config.yaml", "Dockerfile", ".dockerignore", "DOCS.md",
     "translations/en.yaml", "translations/ru.yaml",
     "addon/requirements.txt", "addon/run.py", "addon/protected_report.py",
-    "addon/paired_gateway.py", "addon/settings.py", "addon/mqtt.crt",
+    "addon/paired_gateway.py", "addon/settings.py",
     "custom_components/philips_easykey/addon_status.py",
     "custom_components/philips_easykey/const.py",
     "custom_components/philips_easykey/control.py",
     "custom_components/philips_easykey/gateway.py",
     "custom_components/philips_easykey/mqtt.py",
+    "custom_components/philips_easykey/mqtt.crt",
+    "custom_components/philips_easykey/setup.py",
     "custom_components/philips_easykey/telemetry.py",
 )
 

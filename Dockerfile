@@ -9,9 +9,10 @@ RUN --mount=type=bind,source=.,target=/build-source \
         python -m pip install --no-cache-dir --only-binary=:all: --require-hashes --timeout 8 --retries 1 \
           --index-url https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt; \
     fi
-COPY addon/run.py addon/protected_report.py addon/paired_gateway.py addon/settings.py addon/mqtt.crt .
+COPY addon/run.py addon/protected_report.py addon/paired_gateway.py addon/settings.py .
 COPY custom_components/philips_easykey/addon_status.py custom_components/philips_easykey/const.py \
      custom_components/philips_easykey/control.py custom_components/philips_easykey/gateway.py \
-     custom_components/philips_easykey/mqtt.py custom_components/philips_easykey/telemetry.py philips_easykey/
+     custom_components/philips_easykey/mqtt.py custom_components/philips_easykey/telemetry.py \
+     custom_components/philips_easykey/setup.py custom_components/philips_easykey/mqtt.crt philips_easykey/
 ENV PYTHONDONTWRITEBYTECODE=1
 CMD ["python", "-u", "run.py"]

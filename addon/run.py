@@ -1,7 +1,6 @@
 """Connect the enrolled gateway to Home Assistant."""
 
 import asyncio
-from ipaddress import IPv4Address
 import json
 import logging
 from pathlib import Path
@@ -20,17 +19,16 @@ KEY_PATH = Path("/config/gateway.key")
 async def main():
     try:
         options = json.loads(Path("/data/options.json").read_text())
-        host = str(IPv4Address(options["gateway_host"]))
-    except (OSError, KeyError, TypeError, ValueError):
-        raise SystemExit("Set gateway_host to the IPv4 address of the Philips DDL205") from None
+    except (OSError, ValueError):
+        raise SystemExit("Cannot read the Home Assistant add-on options") from None
 
     if options.get("log_level") == "debug":
         logging.getLogger("philips_easykey.gateway").setLevel(logging.DEBUG)
     directory = Path("/ha-config") / DOMAIN
     try:
-        profile, context, key, control_key = load_settings(options, directory, KEY_PATH)
-    except (OSError, ValueError, TypeError):
-        raise SystemExit("Check the device profile, TLS certificate and keys in the add-on configuration") from None
+        host, profile, context, key, control_key = load_settings(options, directory, KEY_PATH)
+    except (OSError, KeyError, ValueError, TypeError):
+        raise SystemExit("Complete the Philips EasyKey integration setup in Home Assistant") from None
     gateway = PairedGateway(profile, host, key) if key else Gateway(profile, host, lambda _: None)
     stopped = asyncio.Event()
     loop = asyncio.get_running_loop()

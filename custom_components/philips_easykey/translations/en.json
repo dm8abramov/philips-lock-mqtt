@@ -2,30 +2,26 @@
   "config": {
     "step": {
       "user": {
-        "menu_options": {
-          "addon": "Philips EasyKey Telemetry add-on",
-          "direct": "Direct connection"
-        }
-      },
-      "direct": {
+        "description": "Fill in these settings, then start the Philips EasyKey Telemetry add-on.",
         "data": {
-          "host": "Gateway IPv4 address"
-        }
-      },
-      "addon": {
-        "title": "Connect the add-on",
-        "description": "For unlocking, use the same control key here and in the add-on.",
-        "data": {
+          "gateway_host": "DDL205 IPv4 address",
+          "gateway_sn": "Gateway serial number",
           "lock_sn": "Lock serial number",
-          "control_key": "Control key (optional)"
+          "model": "Lock model code",
+          "mac": "Lock BLE MAC address",
+          "user_id": "User ID",
+          "gateway_key": "DDL205 key (32 hexadecimal characters)",
+          "tls_private_key": "TLS private key (PEM or Base64)",
+          "enable_unlock": "Enable unlocking from Home Assistant"
         }
       }
     },
     "error": {
-      "invalid_host": "Enter the IPv4 address of the Philips gateway.",
-      "connection_files": "Check device.json, mqtt.crt and mqtt.key in /config/philips_easykey/.",
-      "invalid_serial": "Enter the lock serial number.",
-      "invalid_control_key": "Enter 64 hexadecimal characters."
+      "invalid_host": "Enter the gateway IPv4 address.",
+      "required_value": "Fill in this field.",
+      "invalid_gateway_key": "Enter a 32-character hexadecimal gateway key.",
+      "invalid_tls_key": "Enter the private key for the bundled certificate.",
+      "save_failed": "Home Assistant could not save the settings."
     },
     "abort": {
       "already_configured": "Philips EasyKey is already configured."
@@ -34,21 +30,26 @@
   "options": {
     "step": {
       "init": {
+        "description": "Restart the Philips EasyKey Telemetry add-on after saving.",
         "data": {
-          "use_addon": "Read from the Philips EasyKey Telemetry add-on"
-        }
-      },
-      "addon": {
-        "data": {
+          "gateway_host": "DDL205 IPv4 address",
+          "gateway_sn": "Gateway serial number",
           "lock_sn": "Lock serial number",
-          "control_key": "Control key (optional)"
-        },
-        "description": "Leave the key blank to retain the current control key."
+          "model": "Lock model code",
+          "mac": "Lock BLE MAC address",
+          "user_id": "User ID",
+          "gateway_key": "DDL205 key (32 hexadecimal characters)",
+          "tls_private_key": "TLS private key (PEM or Base64)",
+          "enable_unlock": "Enable unlocking from Home Assistant"
+        }
       }
     },
     "error": {
-      "invalid_serial": "Enter the lock serial number.",
-      "invalid_control_key": "Enter 64 hexadecimal characters."
+      "invalid_host": "Enter the gateway IPv4 address.",
+      "required_value": "Fill in this field.",
+      "invalid_gateway_key": "Enter a 32-character hexadecimal gateway key.",
+      "invalid_tls_key": "Enter the private key for the bundled certificate.",
+      "save_failed": "Home Assistant could not save the settings."
     }
   },
   "exceptions": {

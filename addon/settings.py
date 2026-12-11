@@ -1,34 +1,25 @@
 """Load the broker configuration from Supervisor options or existing files."""
 
-import base64
-from pathlib import Path
-from tempfile import TemporaryDirectory
+from ipaddress import IPv4Address
 
 from philips_easykey.control import decode_control_key, load_control_key
-from philips_easykey.gateway import Profile, load_connection, load_tls
+from philips_easykey.gateway import Profile, load_connection
+from philips_easykey.setup import PROFILE_FIELDS, load_addon_setup, tls_from_key
 
 
-PROFILE_FIELDS = ("gateway_sn", "lock_sn", "model", "mac", "user_id")
 UI_CONNECTION_FIELDS = (*PROFILE_FIELDS, "tls_private_key")
-CERTIFICATE = Path(__file__).with_name("mqtt.crt")
-
-
-def pem(value):
-    if "-----BEGIN " in value:
-        return value.replace("\\n", "\n").encode("ascii")
-    return base64.b64decode("".join(value.split()), validate=True)
 
 
 def load_settings(options, directory, gateway_key_path):
+    managed = load_addon_setup(directory)
+    if managed is not None:
+        options = managed
+    host = str(IPv4Address(options["gateway_host"]))
     if any(options.get(field) for field in UI_CONNECTION_FIELDS):
         if not all(isinstance(options.get(field), str) and options[field].strip() for field in UI_CONNECTION_FIELDS):
             raise ValueError("Fill in the full device profile and the TLS private key")
         profile = Profile(**{field: options[field].strip() for field in PROFILE_FIELDS})
-        with TemporaryDirectory() as temporary:
-            path = Path(temporary)
-            (path / "mqtt.crt").write_bytes(CERTIFICATE.read_bytes())
-            (path / "mqtt.key").write_bytes(pem(options["tls_private_key"]))
-            context = load_tls(path)
+        context = tls_from_key(options["tls_private_key"])
     else:
         profile, context = load_connection(directory)
 
@@ -46,6 +37,8 @@ def load_settings(options, directory, gateway_key_path):
         if key is None:
             raise ValueError("Unlocking requires the enrolled gateway key")
         control_key = decode_control_key(value)
-    else:
+    elif managed is None:
         control_key = load_control_key(directory) if key else None
-    return profile, context, key, control_key
+    else:
+        control_key = None
+    return host, profile, context, key, control_key

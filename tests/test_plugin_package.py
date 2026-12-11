@@ -40,7 +40,6 @@ class PluginPackageTest(unittest.TestCase):
                 self.assertNotIn("__pycache__", name)
                 self.assertFalse(name.endswith((".pyc", ".pyo")), name)
                 self.assertNotIn("device.json", name)
-                self.assertNotIn("mqtt.crt", name)
                 self.assertNotIn("mqtt.key", name)
                 self.assertNotIn("cloud-wifilist", name)
 
@@ -57,16 +56,18 @@ class PluginPackageTest(unittest.TestCase):
                         "config.yaml", "Dockerfile", ".dockerignore", "DOCS.md",
                         "translations/en.yaml", "translations/ru.yaml",
                         "addon/run.py", "addon/protected_report.py",
-                        "addon/paired_gateway.py", "addon/requirements.txt", "addon/settings.py", "addon/mqtt.crt",
+                        "addon/paired_gateway.py", "addon/requirements.txt", "addon/settings.py",
                         "custom_components/philips_easykey/addon_status.py",
                         "custom_components/philips_easykey/const.py",
                         "custom_components/philips_easykey/control.py",
                         "custom_components/philips_easykey/gateway.py",
                         "custom_components/philips_easykey/mqtt.py",
+                        "custom_components/philips_easykey/mqtt.crt",
+                        "custom_components/philips_easykey/setup.py",
                         "custom_components/philips_easykey/telemetry.py",
                     )
                 })
-                certificate = archive.read(f"{root}/addon/mqtt.crt")
+                certificate = archive.read(f"{root}/custom_components/philips_easykey/mqtt.crt")
                 self.assertIn(b"BEGIN CERTIFICATE", certificate)
                 self.assertNotIn(b"PRIVATE KEY", certificate)
 
