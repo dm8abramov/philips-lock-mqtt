@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from custom_components.philips_easykey.setup import (
+from custom_components import philips_easykey
+from custom_components.philips_easykey.configuration import (
     SETUP_FILE,
     SetupError,
     load_addon_setup,
@@ -15,6 +16,9 @@ from custom_components.philips_easykey.setup import (
 
 
 class ManagedSetupTest(unittest.TestCase):
+    def test_integration_does_not_expose_a_module_as_a_setup_hook(self):
+        self.assertFalse(hasattr(philips_easykey, "setup"))
+
     def test_setup_retains_keys_on_edit_and_does_not_replace_valid_settings_on_error(self):
         values = {
             "gateway_host": "192.0.2.10", "gateway_sn": "test-gateway",
@@ -23,7 +27,7 @@ class ManagedSetupTest(unittest.TestCase):
             "tls_private_key": "test-pem", "enable_unlock": True,
         }
         with TemporaryDirectory() as directory, patch(
-            "custom_components.philips_easykey.setup.tls_from_key"
+            "custom_components.philips_easykey.configuration.tls_from_key"
         ) as validate_tls:
             save_addon_setup(directory, values)
             saved = load_addon_setup(directory)

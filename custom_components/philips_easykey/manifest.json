@@ -7,5 +7,5 @@
   "issue_tracker": "https://github.com/dm8abramov/philips-lock-mqtt/issues",
   "integration_type": "device",
   "iot_class": "local_push",
-  "version": "1.2.2"
+  "version": "1.2.3"
 }

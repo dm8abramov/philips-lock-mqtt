@@ -1,10 +1,10 @@
 """Connect Home Assistant entities to the Philips EasyKey add-on."""
 
 from .addon_status import AddonGateway
+from .configuration import load_addon_setup
 from .const import CONF_CONTROL_KEY, CONF_LOCK_SN, DOMAIN, PLATFORMS
 from .control import decode_control_key, load_control_key
 from .gateway import load_profile
-from .setup import load_addon_setup
 
 
 async def async_setup_entry(hass, entry):

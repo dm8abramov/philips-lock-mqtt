@@ -13,6 +13,6 @@ COPY addon/run.py addon/protected_report.py addon/paired_gateway.py addon/settin
 COPY custom_components/philips_easykey/addon_status.py custom_components/philips_easykey/const.py \
      custom_components/philips_easykey/control.py custom_components/philips_easykey/gateway.py \
      custom_components/philips_easykey/mqtt.py custom_components/philips_easykey/telemetry.py \
-     custom_components/philips_easykey/setup.py custom_components/philips_easykey/mqtt.crt philips_easykey/
+     custom_components/philips_easykey/configuration.py custom_components/philips_easykey/mqtt.crt philips_easykey/
 ENV PYTHONDONTWRITEBYTECODE=1
 CMD ["python", "-u", "run.py"]

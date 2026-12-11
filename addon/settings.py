@@ -2,9 +2,9 @@
 
 from ipaddress import IPv4Address
 
+from philips_easykey.configuration import PROFILE_FIELDS, load_addon_setup, tls_from_key
 from philips_easykey.control import decode_control_key, load_control_key
 from philips_easykey.gateway import Profile, load_connection
-from philips_easykey.setup import PROFILE_FIELDS, load_addon_setup, tls_from_key
 
 
 UI_CONNECTION_FIELDS = (*PROFILE_FIELDS, "tls_private_key")

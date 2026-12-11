@@ -17,7 +17,7 @@ FILES = (
     "custom_components/philips_easykey/gateway.py",
     "custom_components/philips_easykey/mqtt.py",
     "custom_components/philips_easykey/mqtt.crt",
-    "custom_components/philips_easykey/setup.py",
+    "custom_components/philips_easykey/configuration.py",
     "custom_components/philips_easykey/telemetry.py",
 )
 

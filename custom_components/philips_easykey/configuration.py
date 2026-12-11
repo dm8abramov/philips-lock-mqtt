@@ -1,4 +1,4 @@
-"""Private setup shared by the integration and its add-on."""
+"""Private configuration shared by the integration and its add-on."""
 
 import base64
 from ipaddress import IPv4Address

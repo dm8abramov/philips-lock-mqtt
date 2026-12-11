@@ -7,8 +7,8 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
+from .configuration import PROFILE_FIELDS, SetupError, load_addon_setup, save_addon_setup
 from .const import DOMAIN
-from .setup import PROFILE_FIELDS, SetupError, load_addon_setup, save_addon_setup
 
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))

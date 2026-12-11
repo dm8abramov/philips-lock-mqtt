@@ -1,5 +1,5 @@
 name: Philips EasyKey Telemetry
-version: "1.2.2"
+version: "1.2.3"
 slug: philips_easykey_telemetry
 description: Lock position, battery and authenticated unlocking through a Philips DDL205 gateway
 url: https://github.com/dm8abramov/philips-lock-mqtt
