@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "host": "Gateway IPv4 address"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter the IPv4 address of the Philips gateway.",
+      "connection_files": "Check device.json, mqtt.crt and mqtt.key in /config/philips_easykey/."
+    },
+    "abort": {
+      "already_configured": "Philips EasyKey is already configured."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "position": {
+        "name": "Lock state"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      }
+    }
+  }
+}

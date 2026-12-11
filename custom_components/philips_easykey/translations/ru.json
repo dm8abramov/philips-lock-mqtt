@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "host": "IPv4-адрес шлюза Philips"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Введите IPv4-адрес шлюза Philips.",
+      "connection_files": "Проверьте файлы device.json, mqtt.crt и mqtt.key в /config/philips_easykey/."
+    },
+    "abort": {
+      "already_configured": "Philips EasyKey уже настроен."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "position": {
+        "name": "Состояние замка"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Заряд батареи"
+      }
+    }
+  }
+}

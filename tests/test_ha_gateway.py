@@ -1,0 +1,91 @@
+"""Exercise the HA gateway using a local TLS connection and synthetic readings."""
+import asyncio
+import json
+from pathlib import Path
+import ssl
+import subprocess
+import tempfile
+import unittest
+
+from custom_components.philips_easykey import mqtt
+from custom_components.philips_easykey.gateway import Gateway, Profile, Reading, read_packet
+
+
+class HomeAssistantGatewayTest(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        crt, key = [Path(temp.name) / name for name in ("test.crt", "test.key")]
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-keyout", str(key), "-out", str(crt), "-days", "1",
+                        "-subj", "/CN=localhost"], capture_output=True, check=True)
+        cls.server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        cls.server_context.load_cert_chain(crt, key)
+        cls.client_context = ssl.create_default_context(cafile=str(crt))
+
+    async def asyncSetUp(self):
+        self.updates = []
+        self.profile = Profile("gateway", "lock", "model", "mac", "user")
+        self.gateway = Gateway(self.profile, "127.0.0.1", self.updates.append)
+        await self.gateway.start(self.server_context, 0, "127.0.0.1")
+        self.port = self.gateway.server.sockets[0].getsockname()[1]
+        self.addAsyncCleanup(self.gateway.stop)
+
+    async def connect(self):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port,
+                                                      ssl=self.client_context, server_hostname="localhost")
+        self.addCleanup(writer.close)
+        body = (mqtt.mqtt_utf8("MQTT") + bytes((4, 0x82, 0, 60))
+                + mqtt.mqtt_utf8("wf:gateway") + mqtt.mqtt_utf8("gateway"))
+        writer.write(mqtt.mqtt_packet(1, 0, body))
+        self.assertEqual(await asyncio.wait_for(read_packet(reader), 2), (2, 0, b"\x00\x00"))
+        return reader, writer
+
+    async def send_event(self, peer, func, params, **extra):
+        reader, writer = peer
+        event = {"func": func, "eventparams": params, "esn": "lock", **extra}
+        body = mqtt.mqtt_utf8("/orangeiot/gateway/event") + mqtt.json_payload(event)
+        writer.write(mqtt.mqtt_packet(3, 0, body) + mqtt.mqtt_packet(12, 0))
+        self.assertEqual(await asyncio.wait_for(read_packet(reader), 2), (13, 0, b""))
+
+    async def test_only_status_query_on_subscription_and_no_replay(self):
+        reader, writer = await self.connect()
+        sub = mqtt.mqtt_packet(8, 2, b"\x00\x01" + mqtt.mqtt_utf8("/orangeiot/gateway/call") + b"\x00")
+        writer.write(sub + sub + mqtt.mqtt_packet(12, 0))
+        self.assertEqual((await read_packet(reader))[0], 9)
+        kind, flags, body = await read_packet(reader)
+        self.assertEqual(kind, 3)
+        topic, _, _, payload = mqtt.parse_publish(flags, body)
+        self.assertEqual(topic, "/orangeiot/gateway/call")
+        self.assertEqual(json.loads(payload)["func"], "queryPartsAttr")
+        self.assertEqual((await read_packet(reader))[0], 9)
+        self.assertEqual((await read_packet(reader))[0], 13)
+
+    async def test_position_battery_and_unavailability(self):
+        peer = await self.connect()
+        await self.send_event(peer, "bleAction", {"openStatus": 1, "power": 0})
+        self.assertEqual(self.gateway.reading, Reading(True, False, 0))
+        await self.send_event(peer, "opeBle", {"eventType": 1, "eventCode": 2})
+        self.assertEqual(self.gateway.reading, Reading(True, True, 0))
+        await self.send_event(peer, "bleAction", {"partsState": 0})
+        self.assertEqual(self.gateway.reading, Reading())
+        await self.send_event(peer, "bleAction", {"partsState": 1})
+        self.assertEqual(self.gateway.reading, Reading(True))
+        await self.send_event(peer, "bleAction", {"openStatus": 7, "power": 101})
+        self.assertEqual(self.gateway.reading, Reading(True))
+        await self.send_event(peer, "bleAction", {"openStatus": "1", "power": "86"})
+        await self.send_event(peer, "opeRecordBle", [])
+        await self.send_event(peer, "bleAction", {"openStatus": 2}, esn="other")
+        self.assertEqual(self.gateway.reading, Reading(True, False, 86))
+
+    async def test_connection_replacement_and_disconnect(self):
+        first = await self.connect()
+        await self.send_event(first, "bleAction", {"openStatus": 1, "power": 25})
+        second = await self.connect()
+        self.assertEqual(self.gateway.reading, Reading(True))
+        await self.send_event(second, "bleAction", {"openStatus": 2})
+        self.assertEqual(self.gateway.reading, Reading(True, True))
+        second[1].write(mqtt.mqtt_packet(14, 0))
+        self.assertEqual(await asyncio.wait_for(second[0].read(), 2), b"")
+        self.assertEqual(self.gateway.reading, Reading())

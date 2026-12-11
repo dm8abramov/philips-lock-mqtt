@@ -10,6 +10,10 @@ gateway. The executable entry point is `src/local_lock_ui.py`.
 - `src/web/` contains the browser UI, served locally without external resources.
 - `tests/` contains standard-library unittest checks for control, HTTP and telemetry.
 - `scripts/generate-cert.sh` creates local TLS certificates for initial setup.
+- `scripts/package-ha.py` builds a private HA directory with local gateway secrets.
+- `scripts/build-plugin.py` builds the distributable HACS/HA plugin ZIP.
+- `custom_components/philips_easykey/` is the Home Assistant integration.
+- `hacs.json` contains HACS repository metadata.
 - `README.md` documents current setup and operation; `docs/protocol.md` preserves research findings.
 - `private/`, `certs/` and `logs/` contain sensitive local configuration and historical captures.
 
@@ -19,6 +23,7 @@ gateway. The executable entry point is `src/local_lock_ui.py`.
 - `make compile` checks Python syntax.
 - `make test` runs unit tests without physical lock commands.
 - `make certs` generates TLS certificate files; do not regenerate existing keys unnecessarily.
+- `make dist` (or `make plugin`) builds `dist/philips_easykey.zip` for HA/HACS.
 
 Before committing, run `make compile` and `make test`. Do not run physical unlock
 commands as part of automated tests. Debugging/replay scripts have been removed;

@@ -11,4 +11,7 @@ logs/*
 # Local sensitive dumps and credentials.
 private/
 
+# Built plugin archives.
+dist/
+
 *.iml
