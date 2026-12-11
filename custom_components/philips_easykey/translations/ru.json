@@ -2,17 +2,70 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "addon": "Приложение Philips EasyKey Telemetry",
+          "direct": "Прямое подключение"
+        }
+      },
+      "direct": {
         "data": {
           "host": "IPv4-адрес шлюза Philips"
+        }
+      },
+      "addon": {
+        "title": "Подключение приложения",
+        "description": "Для отпирания используйте одинаковый ключ управления здесь и в приложении.",
+        "data": {
+          "lock_sn": "Серийный номер замка",
+          "control_key": "Ключ управления (необязательно)"
         }
       }
     },
     "error": {
       "invalid_host": "Введите IPv4-адрес шлюза Philips.",
-      "connection_files": "Проверьте файлы device.json, mqtt.crt и mqtt.key в /config/philips_easykey/."
+      "connection_files": "Проверьте файлы device.json, mqtt.crt и mqtt.key в /config/philips_easykey/.",
+      "invalid_serial": "Введите серийный номер замка.",
+      "invalid_control_key": "Введите 64 шестнадцатеричных символа."
     },
     "abort": {
       "already_configured": "Philips EasyKey уже настроен."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "use_addon": "Получать показания из приложения Philips EasyKey Telemetry"
+        }
+      },
+      "addon": {
+        "data": {
+          "lock_sn": "Серийный номер замка",
+          "control_key": "Ключ управления (необязательно)"
+        },
+        "description": "Пустое поле оставляет текущий ключ управления."
+      }
+    },
+    "error": {
+      "invalid_serial": "Введите серийный номер замка.",
+      "invalid_control_key": "Введите 64 шестнадцатеричных символа."
+    }
+  },
+  "exceptions": {
+    "lock_unsupported": {
+      "message": "Заприте дверь с помощью самого замка."
+    },
+    "unlock_unavailable": {
+      "message": "Приложение или шлюз недоступны для отпирания."
+    },
+    "unlock_busy": {
+      "message": "Предыдущий запрос отпирания ещё выполняется."
+    },
+    "unlock_rejected": {
+      "message": "Шлюз отклонил запрос отпирания."
+    },
+    "unlock_unknown": {
+      "message": "Отпирание не подтверждено. Проверьте состояние замка перед повтором."
     }
   },
   "entity": {

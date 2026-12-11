@@ -1,4 +1,4 @@
-"""Base for the two push-based readings belonging to the lock."""
+"""Base for entities belonging to the lock."""
 
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -15,7 +15,7 @@ class PhilipsEntity(Entity):
     def __init__(self, entry, suffix):
         self.gateway = entry.runtime_data
         self.signal = entry.entry_id
-        serial = self.gateway.profile.lock_sn
+        serial = self.gateway.lock_sn
         self._attr_unique_id = f"{serial}_{suffix}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, serial)}, name="Philips EasyKey",

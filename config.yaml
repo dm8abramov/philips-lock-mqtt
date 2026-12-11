@@ -1,0 +1,45 @@
+name: Philips EasyKey Telemetry
+version: "1.2.1"
+slug: philips_easykey_telemetry
+description: Lock position, battery and authenticated unlocking through a Philips DDL205 gateway
+url: https://github.com/dm8abramov/philips-lock-mqtt
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+init: false
+ports:
+  48890/tcp: 48890
+ports_description:
+  48890/tcp: Philips DDL205 telemetry over MQTT/TLS
+map:
+  - type: app_config
+    read_only: true
+  - type: homeassistant_config
+    read_only: true
+    path: /ha-config
+  - type: share
+    read_only: false
+options:
+  gateway_host: ""
+  gateway_sn: null
+  lock_sn: null
+  model: null
+  mac: null
+  user_id: null
+  tls_private_key: null
+  gateway_key: null
+  control_key: null
+  log_level: info
+schema:
+  gateway_host: str
+  gateway_sn: str?
+  lock_sn: str?
+  model: str?
+  mac: str?
+  user_id: str?
+  tls_private_key: password?
+  gateway_key: password?
+  control_key: password?
+  log_level: list(info|debug)

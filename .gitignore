@@ -4,11 +4,9 @@ __pycache__/
 apk-analysis/*
 
 
-# Keep sample captured log by default, ignore future ad-hoc captures.
-logs/*
-!logs/remote-unlock-full.log
-
 # Local sensitive dumps and credentials.
+certs/
+logs/
 private/
 
 # Built plugin archives.

@@ -6,6 +6,7 @@ import ssl
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from custom_components.philips_easykey import mqtt
 from custom_components.philips_easykey.gateway import Gateway, Profile, Reading, read_packet
@@ -89,3 +90,106 @@ class HomeAssistantGatewayTest(unittest.IsolatedAsyncioTestCase):
         second[1].write(mqtt.mqtt_packet(14, 0))
         self.assertEqual(await asyncio.wait_for(second[0].read(), 2), b"")
         self.assertEqual(self.gateway.reading, Reading())
+
+    async def test_diagnostics_distinguish_lock_offline_from_session_eof(self):
+        with self.assertLogs("custom_components.philips_easykey.gateway", "DEBUG") as logs:
+            peer = await self.connect()
+            await self.send_event(peer, "bleAction", {"power": "bad-private-value", "partsState": 0})
+            self.assertEqual(self.gateway.reading, Reading())
+            peer[1].close()
+            await peer[1].wait_closed()
+            await asyncio.wait_for(asyncio.gather(*self.gateway.connections), 2)
+
+        messages = "\n".join(logs.output)
+        self.assertIn("Gateway session accepted", messages)
+        self.assertIn("openStatus=absent, power=invalid", messages)
+        self.assertIn("lock offline (partsState=0)", messages)
+        self.assertIn("gateway stream reached EOF", messages)
+        self.assertNotIn("bad-private-value", messages)
+
+    async def test_gateway_information_is_acknowledged_without_updating_lock_state(self):
+        reader, writer = await self.connect()
+        report = {"msgtype": "event", "func": "gwInf", "esn": "gateway", "msgId": 10}
+        body = mqtt.mqtt_utf8("/orangeiot/gateway/event") + mqtt.json_payload(report)
+        writer.write(mqtt.mqtt_packet(3, 0, body))
+
+        kind, flags, body = await asyncio.wait_for(read_packet(reader), 2)
+        self.assertEqual(kind, 3)
+        topic, _, _, payload = mqtt.parse_publish(flags, body)
+        self.assertEqual(topic, "/orangeiot/gateway/call")
+        response = json.loads(payload)
+        self.assertEqual(response["msgtype"], "eventResponse")
+        self.assertEqual(response["func"], "gwInf")
+        self.assertEqual(response["msgId"], 10)
+        self.assertEqual(self.gateway.reading, Reading(True))
+
+    async def test_protected_reports_get_only_the_mqtt_acknowledgement(self):
+        reader, writer = await self.connect()
+        body = mqtt.mqtt_utf8("/orangeiot/gateway/encreport") + b"\x00\x01opaque"
+        writer.write(mqtt.mqtt_packet(3, 2, body) + mqtt.mqtt_packet(12, 0))
+
+        self.assertEqual(await asyncio.wait_for(read_packet(reader), 2), (4, 0, b"\x00\x01"))
+        self.assertEqual(await asyncio.wait_for(read_packet(reader), 2), (13, 0, b""))
+        self.assertEqual(self.gateway.reading, Reading(True))
+
+    async def test_enrolled_gateway_gets_status_query_after_session_ack(self):
+        response = {"msgtype": "encryptevent", "func": "reportRandomCode", "msgId": 18, "result": 1}
+        self.gateway.acknowledge_report = lambda _writer, payload: response if payload == "protected" else None
+        reader, writer = await self.connect()
+        sub = mqtt.mqtt_utf8("/orangeiot/gateway/call") + b"\x00"
+        writer.write(mqtt.mqtt_packet(8, 2, b"\x00\x01" + sub) + mqtt.mqtt_packet(12, 0))
+        self.assertEqual((await asyncio.wait_for(read_packet(reader), 2))[0], 9)
+        self.assertEqual((await asyncio.wait_for(read_packet(reader), 2))[0], 13)
+
+        with patch("custom_components.philips_easykey.gateway.INITIAL_STATUS_DELAY", 0):
+            body = mqtt.mqtt_utf8("/orangeiot/gateway/encreport") + b"protected"
+            writer.write(mqtt.mqtt_packet(3, 0, body))
+            kind, flags, body = await asyncio.wait_for(read_packet(reader), 2)
+            self.assertEqual(kind, 3)
+            self.assertEqual(json.loads(mqtt.parse_publish(flags, body)[3]), response)
+            kind, flags, body = await asyncio.wait_for(read_packet(reader), 2)
+            self.assertEqual(kind, 3)
+            self.assertEqual(json.loads(mqtt.parse_publish(flags, body)[3])["func"], "queryPartsAttr")
+        await self.send_event((reader, writer), "bleAction", {"openStatus": 1, "power": 79})
+        self.assertEqual(self.gateway.reading, Reading(True, False, 79))
+
+    async def test_status_query_retries_once_when_the_gateway_returns_201(self):
+        reader, writer = await self.connect()
+        sub = mqtt.mqtt_utf8("/orangeiot/gateway/call") + b"\x00"
+        writer.write(mqtt.mqtt_packet(8, 2, b"\x00\x01" + sub))
+        self.assertEqual((await asyncio.wait_for(read_packet(reader), 2))[0], 9)
+
+        async def receive_query():
+            kind, flags, body = await asyncio.wait_for(read_packet(reader), 2)
+            self.assertEqual(kind, 3)
+            query = json.loads(mqtt.parse_publish(flags, body)[3])
+            self.assertEqual(query["func"], "queryPartsAttr")
+            return query["msgId"]
+
+        def reject(message_id):
+            payload = mqtt.json_payload({"func": "queryPartsAttr", "msgId": message_id, "code": 201})
+            writer.write(mqtt.mqtt_packet(3, 0, mqtt.mqtt_utf8("/orangeiot/gateway/reply") + payload))
+
+        with patch("custom_components.philips_easykey.gateway.STATUS_RETRY_DELAY", 0):
+            reject(await receive_query())
+            reject(await receive_query())
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(read_packet(reader), 0.1)
+
+    async def test_control_request_matches_function_and_message(self):
+        reader, writer = await self.connect()
+        request = self.gateway.status_request()
+        task = asyncio.create_task(self.gateway.request(self.gateway.active, request, 2))
+        self.addCleanup(task.cancel)
+        self.assertEqual((await asyncio.wait_for(read_packet(reader), 2))[0], 3)
+
+        def reply(func, message_id, code):
+            body = mqtt.mqtt_utf8("/orangeiot/gateway/reply") + mqtt.json_payload(
+                {"func": func, "msgId": message_id, "code": code}
+            )
+            writer.write(mqtt.mqtt_packet(3, 0, body))
+
+        reply("wrong_function", request["msgId"], 201)
+        reply(request["func"], request["msgId"] + 1, 201)
+        reply(request["func"], str(request["msgId"]), 200)
+        self.assertEqual(await task, 200)

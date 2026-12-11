@@ -2,17 +2,70 @@
   "config": {
     "step": {
       "user": {
+        "menu_options": {
+          "addon": "Philips EasyKey Telemetry add-on",
+          "direct": "Direct connection"
+        }
+      },
+      "direct": {
         "data": {
           "host": "Gateway IPv4 address"
+        }
+      },
+      "addon": {
+        "title": "Connect the add-on",
+        "description": "For unlocking, use the same control key here and in the add-on.",
+        "data": {
+          "lock_sn": "Lock serial number",
+          "control_key": "Control key (optional)"
         }
       }
     },
     "error": {
       "invalid_host": "Enter the IPv4 address of the Philips gateway.",
-      "connection_files": "Check device.json, mqtt.crt and mqtt.key in /config/philips_easykey/."
+      "connection_files": "Check device.json, mqtt.crt and mqtt.key in /config/philips_easykey/.",
+      "invalid_serial": "Enter the lock serial number.",
+      "invalid_control_key": "Enter 64 hexadecimal characters."
     },
     "abort": {
       "already_configured": "Philips EasyKey is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "use_addon": "Read from the Philips EasyKey Telemetry add-on"
+        }
+      },
+      "addon": {
+        "data": {
+          "lock_sn": "Lock serial number",
+          "control_key": "Control key (optional)"
+        },
+        "description": "Leave the key blank to retain the current control key."
+      }
+    },
+    "error": {
+      "invalid_serial": "Enter the lock serial number.",
+      "invalid_control_key": "Enter 64 hexadecimal characters."
+    }
+  },
+  "exceptions": {
+    "lock_unsupported": {
+      "message": "Use the lock's own controls to lock the door."
+    },
+    "unlock_unavailable": {
+      "message": "The add-on or gateway is unavailable for unlocking."
+    },
+    "unlock_busy": {
+      "message": "An unlock request is already in progress."
+    },
+    "unlock_rejected": {
+      "message": "The gateway rejected the unlock request."
+    },
+    "unlock_unknown": {
+      "message": "Unlock was not confirmed. Check the lock state before trying again."
     }
   },
   "entity": {

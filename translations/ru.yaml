@@ -1,0 +1,24 @@
+configuration:
+  gateway_host:
+    name: IPv4-адрес DDL205
+  gateway_sn:
+    name: Серийный номер шлюза
+  lock_sn:
+    name: Серийный номер замка
+  model:
+    name: Код модели
+  mac:
+    name: MAC-адрес замка
+  user_id:
+    name: Идентификатор пользователя
+  tls_private_key:
+    name: Закрытый ключ TLS
+    description: Вставьте ключ PEM в редакторе YAML или его представление Base64 в этом поле.
+  gateway_key:
+    name: Ключ DDL205
+    description: 32 шестнадцатеричных символа.
+  control_key:
+    name: Ключ управления
+    description: 64 шестнадцатеричных символа из настройки интеграции Philips EasyKey. Для одних показаний оставьте пустым.
+  log_level:
+    name: Уровень журнала

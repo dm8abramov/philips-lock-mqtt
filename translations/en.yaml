@@ -1,0 +1,24 @@
+configuration:
+  gateway_host:
+    name: DDL205 IPv4 address
+  gateway_sn:
+    name: Gateway serial number
+  lock_sn:
+    name: Lock serial number
+  model:
+    name: Model code
+  mac:
+    name: Lock MAC address
+  user_id:
+    name: User ID
+  tls_private_key:
+    name: TLS private key
+    description: Paste the PEM key in the YAML editor or its Base64 representation in this field.
+  gateway_key:
+    name: DDL205 key
+    description: 32 hexadecimal characters.
+  control_key:
+    name: Control key
+    description: 64 hexadecimal characters from the Philips EasyKey integration setup. Leave blank for telemetry only.
+  log_level:
+    name: Log level

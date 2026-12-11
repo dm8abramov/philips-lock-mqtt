@@ -44,6 +44,32 @@ class PluginPackageTest(unittest.TestCase):
                 self.assertNotIn("mqtt.key", name)
                 self.assertNotIn("cloud-wifilist", name)
 
+    def test_addon_archive_contains_only_telemetry_and_configuration(self):
+        with tempfile.TemporaryDirectory() as temp:
+            subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "build-addon.py"), temp],
+                check=True, capture_output=True, text=True,
+            )
+            root = "philips_easykey_telemetry"
+            with zipfile.ZipFile(Path(temp) / f"{root}.zip") as archive:
+                self.assertEqual(set(archive.namelist()), {
+                    f"{root}/{name}" for name in (
+                        "config.yaml", "Dockerfile", ".dockerignore", "DOCS.md",
+                        "translations/en.yaml", "translations/ru.yaml",
+                        "addon/run.py", "addon/protected_report.py",
+                        "addon/paired_gateway.py", "addon/requirements.txt", "addon/settings.py", "addon/mqtt.crt",
+                        "custom_components/philips_easykey/addon_status.py",
+                        "custom_components/philips_easykey/const.py",
+                        "custom_components/philips_easykey/control.py",
+                        "custom_components/philips_easykey/gateway.py",
+                        "custom_components/philips_easykey/mqtt.py",
+                        "custom_components/philips_easykey/telemetry.py",
+                    )
+                })
+                certificate = archive.read(f"{root}/addon/mqtt.crt")
+                self.assertIn(b"BEGIN CERTIFICATE", certificate)
+                self.assertNotIn(b"PRIVATE KEY", certificate)
+
 
 if __name__ == "__main__":
     unittest.main()
